@@ -1,0 +1,4 @@
+# Never commit plaintext secrets
+.env
+.env.local
+.env.*.local
