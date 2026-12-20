@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SLOPGRANATE</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #3e4454 0%, #232833 55%, #151820 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      color: #f4f4f6;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #canvas-container { position: fixed; inset: 0; }
+    .hud {
+      position: fixed; inset: 0; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 28px 24px 32px;
+    }
+    .header {
+      text-align: center;
+    }
+    .title {
+      font-size: clamp(1.4rem, 4vw, 2.2rem);
+      font-weight: 900;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      background: linear-gradient(180deg, #ffffff 0%, #c8cddc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 32px rgba(255, 120, 50, 0.25);
+    }
+    .subtitle {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.62);
+    }
+    .controls {
+      display: flex; flex-direction: column; align-items: center; gap: 12px;
+      pointer-events: auto;
+    }
+    .btn {
+      appearance: none; border: 1px solid rgba(255, 130, 60, 0.65);
+      background: linear-gradient(180deg, rgba(255, 100, 35, 0.35) 0%, rgba(190, 42, 15, 0.45) 100%);
+      color: #fff; font-weight: 700; font-size: 0.9rem;
+      letter-spacing: 0.18em; text-transform: uppercase;
+      padding: 14px 34px; border-radius: 999px; cursor: pointer;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 6px 28px rgba(0, 0, 0, 0.3), 0 0 28px rgba(255, 90, 25, 0.28), inset 0 1px 0 rgba(255,255,255,0.25);
+      transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), 0 0 40px rgba(255, 105, 35, 0.55), inset 0 1px 0 rgba(255,255,255,0.35);
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn.armed {
+      border-color: rgba(255, 70, 70, 0.9);
+      background: linear-gradient(180deg, rgba(255, 50, 50, 0.5) 0%, rgba(160, 15, 15, 0.65) 100%);
+      animation: pulse 0.45s infinite alternate;
+    }
+    @keyframes pulse {
+      from { box-shadow: 0 0 22px rgba(255, 50, 30, 0.45); }
+      to   { box-shadow: 0 0 48px rgba(255, 85, 30, 0.9); }
+    }
+    .hint {
+      font-size: 0.72rem; letter-spacing: 0.12em;
+      color: rgba(255,255,255,0.48); text-transform: uppercase;
+    }
+    #flash {
+      position: fixed; inset: 0; pointer-events: none;
+      background: radial-gradient(circle, #ffffff 0%, #ffd27d 28%, rgba(255,110,20,0.45) 58%, rgba(255,60,0,0) 85%);
+      opacity: 0; transition: opacity 0.14s ease-out;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="flash"></div>
+
+  <div class="hud">
+    <div class="header">
+      <div class="title">SLOPGRANATE</div>
+      <div class="subtitle" id="status">Drag to orbit · Scroll to zoom</div>
+    </div>
+    <div class="controls">
+      <button class="btn" id="actionBtn">Light Fuse</button>
+      <div class="hint">Interactive 3D WebGL</div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const container = document.getElementById("canvas-container");
+    const actionBtn = document.getElementById("actionBtn");
+    const statusEl = document.getElementById("status");
+    const flashEl = document.getElementById("flash");
+
+    // Scene & Camera
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x1f242f, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 1.45, 6.4);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.3;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 3.2;
+    controls.maxDistance = 13;
+    controls.target.set(0, 0.25, 0);
+
+    // Brighter Studio Lighting for crisp silhouette separation
+    const hemiLight = new THREE.HemisphereLight(0xdce6ff, 0x3a3f4d, 1.15);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff5e8, 2.7);
+    keyLight.position.set(5, 8, 5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x88b4ff, 2.6);
+    rimLight.position.set(-6, 4, -5);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight(0xffcfb3, 0.85);
+    fillLight.position.set(4, -2, -4);
+    scene.add(fillLight);
+
+    // Explosion dynamic illumination
+    const explosionLight = new THREE.PointLight(0xff7722, 0, 26, 1.4);
+    explosionLight.position.set(0, 0.5, 0);
+    scene.add(explosionLight);
+
+    // --- Procedural Textures ---
+    function makeIronBump() {
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const ctx = c.getContext("2d");
+      const img = ctx.createImageData(256, 256);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = 115 + Math.random() * 40;
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+        img.data[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 4);
+      return tex;
+    }
+
+    function makeRopeTex() {
+      const c = document.createElement("canvas");
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#c2a572";
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = "#7a5f38";
+      ctx.lineWidth = 6;
+      for (let y = -128; y < 256; y += 16) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y + 64); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 8);
+      return tex;
+    }
+
+    // Smooth circular glow sprite (eliminates blocky square particles)
+    function makeSparkTex() {
+      const c = document.createElement("canvas");
+      c.width = c.height = 128;
+      const ctx = c.getContext("2d");
+      const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0.0, "rgba(255,255,255,1)");
+      g.addColorStop(0.22, "rgba(255,235,180,0.95)");
+      g.addColorStop(0.55, "rgba(255,140,40,0.35)");
+      g.addColorStop(1.0, "rgba(255,80,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // Organic cloud puff texture for realistic billowing smoke & fireballs
+    function makeCloudTex() {
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, 256, 256);
+      const puffs = [
+        [128, 128, 95, 0.55],
+        [98, 114, 68, 0.42],
+        [156, 118, 66, 0.42],
+        [118, 152, 65, 0.38],
+        [145, 148, 58, 0.35],
+        [128, 96, 56, 0.35],
+        [88, 140, 48, 0.25],
+        [168, 138, 46, 0.25]
+      ];
+      for (const [x, y, r, a] of puffs) {
+        const g = ctx.createRadialGradient(x, y, r * 0.08, x, y, r);
+        g.addColorStop(0, `rgba(255,255,255,${a})`);
+        g.addColorStop(0.5, `rgba(255,255,255,${a * 0.45})`);
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    // Soft shockwave ring texture
+    function makeRingTex() {
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const ctx = c.getContext("2d");
+      const g = ctx.createRadialGradient(128, 128, 72, 128, 128, 126);
+      g.addColorStop(0.0, "rgba(255,200,120,0)");
+      g.addColorStop(0.45, "rgba(255,190,110,0.55)");
+      g.addColorStop(0.7, "rgba(255,120,40,0.85)");
+      g.addColorStop(0.88, "rgba(255,80,20,0.25)");
+      g.addColorStop(1.0, "rgba(255,60,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const ironBump = makeIronBump();
+    const sparkTex = makeSparkTex();
+    const cloudTex = makeCloudTex();
+    const ringTex = makeRingTex();
+
+    // Lighter matte studio floor so shadow & bomb pop clearly
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(16, 64),
+      new THREE.MeshStandardMaterial({ color: 0x262b36, roughness: 0.78, metalness: 0.18 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.65;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // --- Bomb Group (Clean Cast-Iron Design) ---
+    const bombGroup = new THREE.Group();
+    scene.add(bombGroup);
+
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x20232c,
+      metalness: 0.78,
+      roughness: 0.30,
+      bumpMap: ironBump,
+      bumpScale: 0.02
+    });
+    const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(1.35, 64, 64), bodyMat);
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    bombGroup.add(bodyMesh);
+
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xc89d4c, metalness: 0.88, roughness: 0.24
+    });
+
+    const collarMat = new THREE.MeshStandardMaterial({
+      color: 0x323744, metalness: 0.88, roughness: 0.22
+    });
+    const collarBase = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.28, 36), collarMat);
+    collarBase.position.y = 1.28;
+    collarBase.castShadow = true;
+    bombGroup.add(collarBase);
+
+    const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.045, 16, 40), brassMat);
+    collarRing.rotation.x = Math.PI / 2;
+    collarRing.position.y = 1.42;
+    bombGroup.add(collarRing);
+
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.40, 0.22, 32), collarMat);
+    cap.position.y = 1.50;
+    cap.castShadow = true;
+    bombGroup.add(cap);
+
+    // Curved Fuse
+    const fusePoints = [
+      new THREE.Vector3(0, 1.58, 0),
+      new THREE.Vector3(0.18, 2.05, 0.08),
+      new THREE.Vector3(0.62, 2.32, -0.06),
+      new THREE.Vector3(0.95, 2.05, 0.14),
+      new THREE.Vector3(1.18, 2.28, 0.28)
+    ];
+    const fuseCurve = new THREE.CatmullRomCurve3(fusePoints);
+    const fuseMat = new THREE.MeshStandardMaterial({
+      map: makeRopeTex(),
+      roughness: 0.9,
+      metalness: 0.05
+    });
+    let fuseMesh = new THREE.Mesh(new THREE.TubeGeometry(fuseCurve, 64, 0.068, 12, false), fuseMat);
+    fuseMesh.castShadow = true;
+    bombGroup.add(fuseMesh);
+
+    // Glowing Ember + Flickering Light
+    const emberMat = new THREE.MeshBasicMaterial({ color: 0xffbb44 });
+    const ember = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 16), emberMat);
+    bombGroup.add(ember);
+
+    const emberLight = new THREE.PointLight(0xff6b1a, 4.5, 9);
+    bombGroup.add(emberLight);
+
+    // --- Soft Round Fuse Spark System ---
+    const SPARK_COUNT = 110;
+    const sparkPositions = new Float32Array(SPARK_COUNT * 3);
+    const sparkColors = new Float32Array(SPARK_COUNT * 3);
+    const sparkVel = Array.from({ length: SPARK_COUNT }, () => new THREE.Vector3());
+    const sparkLife = new Float32Array(SPARK_COUNT);
+
+    const sparkGeo = new THREE.BufferGeometry();
+    sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPositions, 3));
+    sparkGeo.setAttribute("color", new THREE.BufferAttribute(sparkColors, 3));
+    const sparkMat = new THREE.PointsMaterial({
+      size: 0.22, map: sparkTex, vertexColors: true, transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const sparks = new THREE.Points(sparkGeo, sparkMat);
+    scene.add(sparks);
+
+    // --- Realistic Multi-Layer Explosion System ---
+    const expGroup = new THREE.Group();
+    scene.add(expGroup);
+
+    // 1) Blinding Core Flash Sphere
+    const coreFlash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.7, 32, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    expGroup.add(coreFlash);
+
+    // 2) Billowing Fireball Sprites (Additive glowing plasma/fire)
+    const FIRE_COUNT = 38;
+    const firePuffs = [];
+    for (let i = 0; i < FIRE_COUNT; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: cloudTex, color: 0xffaa33, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const s = new THREE.Sprite(mat);
+      expGroup.add(s);
+      firePuffs.push({
+        sprite: s, vel: new THREE.Vector3(),
+        age: 0, maxAge: 1, startScale: 0.8, endScale: 4.5, rotSpeed: 0
+      });
+    }
+
+    // 3) Volumetric Rising Dark Smoke Plume (NormalBlending for real density)
+    const SMOKE_COUNT = 54;
+    const smokePuffs = [];
+    for (let i = 0; i < SMOKE_COUNT; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: cloudTex, color: 0x222024, transparent: true, opacity: 0,
+        depthWrite: false
+      });
+      const s = new THREE.Sprite(mat);
+      expGroup.add(s);
+      smokePuffs.push({
+        sprite: s, vel: new THREE.Vector3(),
+        age: 0, maxAge: 3.5, startScale: 1.0, endScale: 6.5, rotSpeed: 0, delay: 0
+      });
+    }
+
+    // 4) Hot Embers & Sparks with floor bounce (Round Glow Texture)
+    const EMBER_COUNT = 190;
+    const embPos = new Float32Array(EMBER_COUNT * 3);
+    const embCol = new Float32Array(EMBER_COUNT * 3);
+    const embVel = Array.from({ length: EMBER_COUNT }, () => new THREE.Vector3());
+    const embLife = new Float32Array(EMBER_COUNT);
+    const embMaxLife = new Float32Array(EMBER_COUNT);
+    const embGeo = new THREE.BufferGeometry();
+    embGeo.setAttribute("position", new THREE.BufferAttribute(embPos, 3));
+    embGeo.setAttribute("color", new THREE.BufferAttribute(embCol, 3));
+    const embMat = new THREE.PointsMaterial({
+      size: 0.28, map: sparkTex, vertexColors: true, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const expEmbers = new THREE.Points(embGeo, embMat);
+    expGroup.add(expEmbers);
+
+    // 5) Soft Shockwave Ring (on ground & mid-air)
+    const shockwave = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    );
+    shockwave.rotation.x = -Math.PI / 2;
+    shockwave.position.y = -1.58;
+    expGroup.add(shockwave);
+
+    const airWave = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    );
+    airWave.position.y = 0.2;
+    expGroup.add(airWave);
+
+    // State Machine: "idle" | "burning" | "exploded"
+    let state = "idle";
+    let fuseProgress = 1.0;
+    let expTime = 0;
+    let shake = 0;
+
+    function rebuildFuse(t) {
+      bombGroup.remove(fuseMesh);
+      fuseMesh.geometry.dispose();
+      const clamped = Math.max(0.05, t);
+      const pts = [];
+      const steps = 28;
+      for (let i = 0; i <= steps; i++) {
+        pts.push(fuseCurve.getPoint((i / steps) * clamped));
+      }
+      const subCurve = new THREE.CatmullRomCurve3(pts);
+      fuseMesh = new THREE.Mesh(new THREE.TubeGeometry(subCurve, 40, 0.068, 12, false), fuseMat);
+      fuseMesh.castShadow = true;
+      bombGroup.add(fuseMesh);
+    }
+
+    function spawnSpark(i, origin, boost = 1) {
+      sparkPositions[i * 3] = origin.x;
+      sparkPositions[i * 3 + 1] = origin.y;
+      sparkPositions[i * 3 + 2] = origin.z;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI;
+      const speed = (1.1 + Math.random() * 2.5) * boost;
+      sparkVel[i].set(
+        Math.sin(phi) * Math.cos(theta) * speed,
+        Math.abs(Math.cos(phi)) * speed + 0.9,
+        Math.sin(phi) * Math.sin(theta) * speed
+      );
+      sparkLife[i] = 0.22 + Math.random() * 0.42;
+      const c = new THREE.Color().setHSL(0.06 + Math.random() * 0.08, 1.0, 0.65 + Math.random() * 0.3);
+      sparkColors[i * 3] = c.r; sparkColors[i * 3 + 1] = c.g; sparkColors[i * 3 + 2] = c.b;
+    }
+
+    function triggerExplosion() {
+      state = "exploded";
+      expTime = 0;
+      shake = 0.55;
+      bombGroup.visible = false;
+      sparks.visible = false;
+      explosionLight.intensity = 38;
+      flashEl.style.opacity = "0.95";
+      setTimeout(() => { flashEl.style.opacity = "0"; }, 140);
+
+      // Core flash
+      coreFlash.scale.setScalar(0.6);
+      coreFlash.material.opacity = 1.0;
+
+      // Initialize billowing fireballs
+      for (const p of firePuffs) {
+        const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5).normalize();
+        const spd = 1.4 + Math.random() * 4.2;
+        p.sprite.position.set(dir.x * 0.25, 0.2 + dir.y * 0.25, dir.z * 0.25);
+        p.vel.copy(dir).multiplyScalar(spd);
+        p.age = 0;
+        p.maxAge = 0.55 + Math.random() * 0.75;
+        p.startScale = 0.9 + Math.random() * 0.8;
+        p.endScale = 3.2 + Math.random() * 3.0;
+        p.rotSpeed = (Math.random() - 0.5) * 1.8;
+        p.sprite.material.rotation = Math.random() * Math.PI * 2;
+        p.sprite.material.opacity = 1;
+      }
+
+      // Initialize volumetric rising smoke plume
+      for (const s of smokePuffs) {
+        const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.15, Math.random() - 0.5).normalize();
+        const spd = 1.2 + Math.random() * 3.4;
+        s.sprite.position.set(dir.x * 0.4, 0.15 + dir.y * 0.3, dir.z * 0.4);
+        s.vel.copy(dir).multiplyScalar(spd);
+        s.age = 0;
+        s.delay = Math.random() * 0.18;
+        s.maxAge = 2.4 + Math.random() * 2.2;
+        s.startScale = 1.1 + Math.random() * 0.9;
+        s.endScale = 5.2 + Math.random() * 3.8;
+        s.rotSpeed = (Math.random() - 0.5) * 0.7;
+        s.sprite.material.rotation = Math.random() * Math.PI * 2;
+        s.sprite.material.opacity = 0;
+      }
+
+      // Initialize flying glowing embers
+      for (let i = 0; i < EMBER_COUNT; i++) {
+        embPos[i * 3] = (Math.random() - 0.5) * 0.3;
+        embPos[i * 3 + 1] = 0.2 + (Math.random() - 0.5) * 0.3;
+        embPos[i * 3 + 2] = (Math.random() - 0.5) * 0.3;
+        const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).normalize();
+        const spd = 3.5 + Math.random() * 11.5;
+        embVel[i].copy(dir).multiplyScalar(spd);
+        embLife[i] = 0;
+        embMaxLife[i] = 0.9 + Math.random() * 1.6;
+        const c = new THREE.Color().setHSL(0.04 + Math.random() * 0.09, 1.0, 0.62 + Math.random() * 0.35);
+        embCol[i * 3] = c.r; embCol[i * 3 + 1] = c.g; embCol[i * 3 + 2] = c.b;
+      }
+      embGeo.attributes.position.needsUpdate = true;
+      embGeo.attributes.color.needsUpdate = true;
+      embMat.opacity = 1;
+
+      shockwave.scale.set(0.5, 0.5, 1);
+      shockwave.material.opacity = 0.95;
+      airWave.scale.set(0.5, 0.5, 1);
+      airWave.material.opacity = 0.75;
+
+      actionBtn.textContent = "Reset Bomb";
+      actionBtn.classList.remove("armed");
+      statusEl.textContent = "BOOM! · Click Reset to arm again";
+    }
+
+    function resetBomb() {
+      state = "idle";
+      fuseProgress = 1.0;
+      rebuildFuse(1.0);
+      bombGroup.visible = true;
+      sparks.visible = true;
+      explosionLight.intensity = 0;
+      coreFlash.material.opacity = 0;
+      embMat.opacity = 0;
+      shockwave.material.opacity = 0;
+      airWave.material.opacity = 0;
+      for (const p of firePuffs) p.sprite.material.opacity = 0;
+      for (const s of smokePuffs) s.sprite.material.opacity = 0;
+      bodyMat.emissive.setHex(0x000000);
+      actionBtn.textContent = "Light Fuse";
+      actionBtn.classList.remove("armed");
+      statusEl.textContent = "Drag to orbit · Scroll to zoom";
+    }
+
+    actionBtn.addEventListener("click", () => {
+      if (state === "idle") {
+        state = "burning";
+        actionBtn.textContent = "Detonate Now!";
+        actionBtn.classList.add("armed");
+        statusEl.textContent = "Fuse lit — stand back!";
+      } else if (state === "burning") {
+        triggerExplosion();
+      } else {
+        resetBomb();
+      }
+    });
+
+    // Animation Loop
+    const clock = new THREE.Clock();
+    const emberWorld = new THREE.Vector3();
+    const hotColor = new THREE.Color(0xfff5cc);
+    const midFireColor = new THREE.Color(0xff6b14);
+    const deepFireColor = new THREE.Color(0x8a1805);
+    const smokeLitColor = new THREE.Color(0x5a3424);
+    const smokeDarkColor = new THREE.Color(0x1f2128);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      if (state === "idle" || state === "burning") {
+        bombGroup.position.y = Math.sin(elapsed * 1.6) * 0.1;
+        bombGroup.rotation.y += dt * (state === "burning" ? 0.65 : 0.25);
+
+        if (state === "burning") {
+          fuseProgress -= dt * 0.24;
+          if (fuseProgress <= 0.05) {
+            triggerExplosion();
+          } else {
+            rebuildFuse(fuseProgress);
+            const heat = 1 - fuseProgress;
+            bodyMat.emissive.setRGB(heat * 0.45, heat * 0.08, 0);
+            bombGroup.position.x = (Math.random() - 0.5) * heat * 0.08;
+          }
+        } else {
+          bombGroup.position.x = 0;
+        }
+
+        const tipLocal = fuseCurve.getPoint(Math.max(0.05, fuseProgress));
+        ember.position.copy(tipLocal);
+        emberLight.position.copy(tipLocal);
+        const flicker = 0.8 + Math.random() * 0.5;
+        ember.scale.setScalar((state === "burning" ? 1.35 : 0.95) * flicker);
+        emberLight.intensity = (state === "burning" ? 7.5 : 3.2) * flicker;
+
+        ember.getWorldPosition(emberWorld);
+        for (let i = 0; i < SPARK_COUNT; i++) {
+          sparkLife[i] -= dt;
+          if (sparkLife[i] <= 0) {
+            spawnSpark(i, emberWorld, state === "burning" ? 1.55 : 0.85);
+          } else {
+            sparkVel[i].y -= 6.5 * dt;
+            sparkPositions[i * 3] += sparkVel[i].x * dt;
+            sparkPositions[i * 3 + 1] += sparkVel[i].y * dt;
+            sparkPositions[i * 3 + 2] += sparkVel[i].z * dt;
+          }
+        }
+        sparkGeo.attributes.position.needsUpdate = true;
+        sparkGeo.attributes.color.needsUpdate = true;
+      } else if (state === "exploded") {
+        expTime += dt;
+
+        // Dynamic explosion light decay
+        explosionLight.intensity = Math.max(0, 38 * Math.exp(-expTime * 3.8));
+
+        // Core blinding sphere
+        if (coreFlash.material.opacity > 0.005) {
+          const cs = 0.6 + expTime * 11;
+          coreFlash.scale.setScalar(cs);
+          coreFlash.material.opacity = Math.max(0, 1 - expTime * 4.5);
+        }
+
+        // Fireball clouds: fast burst, air drag, upward buoyancy, white -> orange -> dark red
+        for (const p of firePuffs) {
+          p.age += dt;
+          const t = Math.min(1, p.age / p.maxAge);
+          p.vel.multiplyScalar(Math.pow(0.14, dt));
+          p.vel.y += 1.6 * dt;
+          p.sprite.position.addScaledVector(p.vel, dt);
+          const sc = THREE.MathUtils.lerp(p.startScale, p.endScale, 1 - Math.pow(1 - t, 2.2));
+          p.sprite.scale.set(sc, sc, 1);
+          p.sprite.material.rotation += p.rotSpeed * dt;
+          if (t < 0.35) {
+            p.sprite.material.color.lerpColors(hotColor, midFireColor, t / 0.35);
+          } else {
+            p.sprite.material.color.lerpColors(midFireColor, deepFireColor, (t - 0.35) / 0.65);
+          }
+          p.sprite.material.opacity = t < 0.12 ? t / 0.12 : Math.pow(1 - t, 1.5) * 0.92;
+        }
+
+        // Volumetric smoke plume: lingers, rises, cools from fire-lit brown to dark charcoal
+        for (const s of smokePuffs) {
+          if (expTime < s.delay) continue;
+          s.age += dt;
+          const t = Math.min(1, s.age / s.maxAge);
+          s.vel.multiplyScalar(Math.pow(0.24, dt));
+          s.vel.y += 0.85 * dt;
+          s.sprite.position.addScaledVector(s.vel, dt);
+          if (s.sprite.position.y < -1.35) s.sprite.position.y = -1.35;
+          const sc = THREE.MathUtils.lerp(s.startScale, s.endScale, Math.pow(t, 0.7));
+          s.sprite.scale.set(sc, sc, 1);
+          s.sprite.material.rotation += s.rotSpeed * dt;
+          const fireGlow = Math.max(0, 1 - expTime * 1.4);
+          s.sprite.material.color.lerpColors(smokeDarkColor, smokeLitColor, fireGlow);
+          const fadeIn = Math.min(1, t * 5.5);
+          const fadeOut = Math.pow(1 - t, 1.35);
+          s.sprite.material.opacity = fadeIn * fadeOut * 0.62;
+        }
+
+        // Embers with drag, gravity & studio floor bounce
+        let maxEmbAlpha = 0;
+        for (let i = 0; i < EMBER_COUNT; i++) {
+          embLife[i] += dt;
+          const t = Math.min(1, embLife[i] / embMaxLife[i]);
+          if (t < 1) {
+            embVel[i].multiplyScalar(Math.pow(0.48, dt));
+            embVel[i].y -= 7.8 * dt;
+            embPos[i * 3] += embVel[i].x * dt;
+            embPos[i * 3 + 1] += embVel[i].y * dt;
+            embPos[i * 3 + 2] += embVel[i].z * dt;
+            if (embPos[i * 3 + 1] < -1.6) {
+              embPos[i * 3 + 1] = -1.6;
+              embVel[i].y *= -0.38;
+              embVel[i].x *= 0.72;
+              embVel[i].z *= 0.72;
+            }
+            maxEmbAlpha = Math.max(maxEmbAlpha, 1 - t);
+          }
+        }
+        embGeo.attributes.position.needsUpdate = true;
+        embMat.opacity = Math.pow(maxEmbAlpha, 0.8);
+
+        // Ground & air shockwaves
+        const sw = 0.5 + Math.pow(expTime, 0.68) * 14;
+        shockwave.scale.set(sw, sw, 1);
+        shockwave.material.opacity = Math.max(0, 0.9 - expTime * 1.35);
+
+        airWave.lookAt(camera.position);
+        const aw = 0.5 + Math.pow(expTime, 0.6) * 10;
+        airWave.scale.set(aw, aw, 1);
+        airWave.material.opacity = Math.max(0, 0.65 - expTime * 1.8);
+      }
+
+      if (shake > 0.002) {
+        camera.position.x += (Math.random() - 0.5) * shake;
+        camera.position.y += (Math.random() - 0.5) * shake;
+        shake *= 0.87;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
