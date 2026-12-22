@@ -399,31 +399,16 @@
       lp.connect(roarGain);
       roarGain.connect(comp);
       roar.start(now);
-
-      // 4) Subtle metallic shrapnel clinks hitting the floor (0.45s - 1.3s)
-      for (let k = 0; k < 5; k++) {
-        const t = now + 0.42 + k * 0.16 + Math.random() * 0.14;
-        const clink = ctx.createOscillator();
-        clink.type = "triangle";
-        clink.frequency.setValueAtTime(1600 + Math.random() * 1400, t);
-        const cg = ctx.createGain();
-        cg.gain.setValueAtTime(0.045 * (1 - k * 0.14), t);
-        cg.gain.exponentialRampToValueAtTime(0.0008, t + 0.09);
-        clink.connect(cg);
-        cg.connect(comp);
-        clink.start(t);
-        clink.stop(t + 0.1);
-      }
     }
 
     // --- Renderer, Scene, Subtle Studio Environment ---
     const bgHex = 0x0d111a;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(bgHex);
-    scene.fog = new THREE.FogExp2(bgHex, 0.052);
+    scene.fog = new THREE.FogExp2(bgHex, 0.045);
 
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(0.15, 1.45, 6.6);
+    camera.position.set(0.15, 1.85, 8.2);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -444,10 +429,10 @@
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 3.4;
-    controls.maxDistance = 12;
+    controls.minDistance = 3.8;
+    controls.maxDistance = 14;
     controls.maxPolarAngle = Math.PI * 0.49;
-    controls.target.set(0, 0.12, 0);
+    controls.target.set(0, 0.05, 0);
 
     // Balanced Studio Lighting + Soft Grounded Shadows
     scene.add(new THREE.HemisphereLight(0xb8c8e8, 0x161a24, 0.65));
@@ -766,29 +751,181 @@
     );
     expGroup.add(coreFlash);
 
-    // 36 Jagged 3D Cast-Iron Shrapnel Shards with cooling molten glow
-    const SHARD_COUNT = 36;
-    const shards = [];
-    const shardGeo = new THREE.DodecahedronGeometry(0.16, 0);
-    for (let i = 0; i < SHARD_COUNT; i++) {
-      const mat = new THREE.MeshPhysicalMaterial({
-        color: 0x1d212b,
-        metalness: 0.9,
-        roughness: 0.32,
+    // 3D Sculpted Explosion Crater (depressed bowl, jagged raised rim, radial scorch + smoldering coals)
+    function createCraterAssembly() {
+      const group = new THREE.Group();
+      group.position.y = -1.67;
+      group.visible = false;
+
+      // Displaced 3D crater geometry
+      const size = 8.4;
+      const segs = 96;
+      const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+      geo.rotateX(-Math.PI / 2);
+
+      const pos = geo.attributes.position;
+      // Deterministic jagged rim perturbation using harmonics
+      function angleNoise(a) {
+        return (
+          Math.sin(a * 3 + 0.4) * 0.11 +
+          Math.cos(a * 7 - 1.1) * 0.07 +
+          Math.sin(a * 13 + 2.2) * 0.045 +
+          Math.cos(a * 21 + 0.7) * 0.025
+        );
+      }
+
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const z = pos.getZ(i);
+        const r = Math.hypot(x, z);
+        const a = Math.atan2(z, x);
+        const jitter = angleNoise(a);
+        const effR = r * (1 + jitter);
+        const micro = (Math.sin(x * 7.3) * Math.cos(z * 6.9) + Math.sin((x + z) * 11.1)) * 0.022;
+
+        let y = 0;
+        if (effR < 1.55) {
+          // Deep concave blast pit
+          const t = effR / 1.55;
+          y = -0.58 * Math.pow(1 - t * t, 1.25) + 0.14 * Math.pow(t, 4) + micro * (0.4 + t);
+        } else if (effR < 3.4) {
+          // Raised irregular rim sloping smoothly back into floor
+          const u = (effR - 1.55) / (3.4 - 1.55);
+          const rim = Math.sin((1 - u) * Math.PI * 0.5);
+          y = 0.24 * Math.pow(rim, 2.2) + micro * rim;
+        }
+        pos.setY(i, y);
+      }
+      geo.computeVertexNormals();
+
+      // Procedural Crater Albedo + Alpha + Smoldering Emissive Maps
+      const texSize = 512;
+      const colC = document.createElement("canvas");
+      const emC = document.createElement("canvas");
+      const alphaC = document.createElement("canvas");
+      colC.width = colC.height = emC.width = emC.height = alphaC.width = alphaC.height = texSize;
+      const cCtx = colC.getContext("2d");
+      const eCtx = emC.getContext("2d");
+      const aCtx = alphaC.getContext("2d");
+
+      // Base charred earth + radial soot streaks
+      cCtx.fillStyle = "#161922";
+      cCtx.fillRect(0, 0, texSize, texSize);
+
+      const scorchGrad = cCtx.createRadialGradient(256, 256, 8, 256, 256, 235);
+      scorchGrad.addColorStop(0.0, "#050507");
+      scorchGrad.addColorStop(0.32, "#0c0d11");
+      scorchGrad.addColorStop(0.54, "#23252d");
+      scorchGrad.addColorStop(0.75, "#11131a");
+      scorchGrad.addColorStop(1.0, "#171b24");
+      cCtx.fillStyle = scorchGrad;
+      cCtx.fillRect(0, 0, texSize, texSize);
+
+      // Irregular blast soot rays & fractured rock crevices
+      for (let i = 0; i < 64; i++) {
+        const ang = (i / 64) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+        const len = 135 + Math.random() * 105;
+        const g = cCtx.createLinearGradient(256, 256, 256 + Math.cos(ang) * len, 256 + Math.sin(ang) * len);
+        g.addColorStop(0, "rgba(4,4,6,0.75)");
+        g.addColorStop(0.55, "rgba(8,8,12,0.4)");
+        g.addColorStop(1, "rgba(8,8,12,0)");
+        cCtx.strokeStyle = g;
+        cCtx.lineWidth = 3 + Math.random() * 9;
+        cCtx.beginPath();
+        cCtx.moveTo(256, 256);
+        cCtx.lineTo(256 + Math.cos(ang) * len, 256 + Math.sin(ang) * len);
+        cCtx.stroke();
+      }
+      // Ash/gravel speckle on rim
+      for (let i = 0; i < 4000; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 20 + Math.random() * 190;
+        const v = 18 + Math.floor(Math.random() * 38);
+        cCtx.fillStyle = `rgba(${v},${v},${v + 4},0.45)`;
+        cCtx.fillRect(256 + Math.cos(ang) * rad, 256 + Math.sin(ang) * rad, 2, 2);
+      }
+
+      // Smoldering glowing cracks & hot coals inside pit center
+      eCtx.fillStyle = "#000000";
+      eCtx.fillRect(0, 0, texSize, texSize);
+      const hotCore = eCtx.createRadialGradient(256, 256, 4, 256, 256, 86);
+      hotCore.addColorStop(0.0, "rgba(255,140,35,0.85)");
+      hotCore.addColorStop(0.45, "rgba(210,55,10,0.42)");
+      hotCore.addColorStop(1.0, "rgba(0,0,0,0)");
+      eCtx.fillStyle = hotCore;
+      eCtx.fillRect(0, 0, texSize, texSize);
+
+      eCtx.strokeStyle = "#ff6a14";
+      eCtx.shadowColor = "#ffaa22";
+      eCtx.shadowBlur = 6;
+      for (let k = 0; k < 18; k++) {
+        const ang = Math.random() * Math.PI * 2;
+        let rx = 256 + Math.cos(ang) * (6 + Math.random() * 20);
+        let ry = 256 + Math.sin(ang) * (6 + Math.random() * 20);
+        eCtx.lineWidth = 1.2 + Math.random() * 1.8;
+        eCtx.beginPath();
+        eCtx.moveTo(rx, ry);
+        for (let st = 0; st < 5; st++) {
+          const stepA = ang + (Math.random() - 0.5) * 0.7;
+          rx += Math.cos(stepA) * (10 + Math.random() * 12);
+          ry += Math.sin(stepA) * (10 + Math.random() * 12);
+          eCtx.lineTo(rx, ry);
+        }
+        eCtx.stroke();
+      }
+
+      // Smooth radial alpha fade so crater square blends invisibly into floor
+      const aGrad = aCtx.createRadialGradient(256, 256, 110, 256, 256, 248);
+      aGrad.addColorStop(0.0, "rgba(255,255,255,1)");
+      aGrad.addColorStop(0.65, "rgba(255,255,255,0.88)");
+      aGrad.addColorStop(0.88, "rgba(255,255,255,0.22)");
+      aGrad.addColorStop(1.0, "rgba(255,255,255,0)");
+      aCtx.fillStyle = aGrad;
+      aCtx.fillRect(0, 0, texSize, texSize);
+
+      const craterMat = new THREE.MeshStandardMaterial({
+        map: new THREE.CanvasTexture(colC),
         emissive: new THREE.Color(0xff5a12),
-        emissiveIntensity: 2.2
+        emissiveMap: new THREE.CanvasTexture(emC),
+        emissiveIntensity: 0,
+        alphaMap: new THREE.CanvasTexture(alphaC),
+        transparent: true,
+        roughness: 0.96,
+        metalness: 0.04,
       });
-      const m = new THREE.Mesh(shardGeo, mat);
-      m.visible = false;
-      m.castShadow = true;
-      expGroup.add(m);
-      shards.push({
-        mesh: m,
-        vel: new THREE.Vector3(),
-        rotVel: new THREE.Vector3(),
-        scale: new THREE.Vector3(0.5 + Math.random() * 1.15, 0.25 + Math.random() * 0.55, 0.45 + Math.random() * 0.9)
-      });
+      const craterMesh = new THREE.Mesh(geo, craterMat);
+      craterMesh.receiveShadow = true;
+      craterMesh.castShadow = true;
+      group.add(craterMesh);
+
+      // Subtle smoldering pit light that cools slowly
+      const pitLight = new THREE.PointLight(0xff5210, 0, 5.5, 1.8);
+      pitLight.position.set(0, 0.25, 0);
+      group.add(pitLight);
+
+      // Lingering slow smoke wisps rising from the crater
+      const wispCount = 12;
+      const wisps = [];
+      for (let i = 0; i < wispCount; i++) {
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: cloudTex, color: 0x262932, transparent: true, opacity: 0, depthWrite: false
+        }));
+        group.add(s);
+        wisps.push({
+          sprite: s,
+          age: (i / wispCount) * 3.6,
+          maxAge: 3.4 + Math.random() * 1.4,
+          driftX: (Math.random() - 0.5) * 0.22,
+          driftZ: (Math.random() - 0.5) * 0.22,
+          rotSpeed: (Math.random() - 0.5) * 0.35
+        });
+      }
+
+      return { group, craterMat, pitLight, wisps };
     }
+
+    const crater = createCraterAssembly();
+    scene.add(crater.group);
 
     const FIRE_COUNT = 54;
     const firePuffs = [];
@@ -904,16 +1041,11 @@
       coreFlash.scale.setScalar(0.75);
       coreFlash.material.opacity = 1.0;
 
-      for (const sh of shards) {
-        const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.95 + 0.15, Math.random() - 0.5).normalize();
-        sh.mesh.position.set(dir.x * 0.45, 0.25 + dir.y * 0.45, dir.z * 0.45);
-        sh.mesh.scale.copy(sh.scale);
-        sh.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-        sh.mesh.material.emissiveIntensity = 2.4;
-        sh.mesh.visible = true;
-        sh.vel.copy(dir).multiplyScalar(4.8 + Math.random() * 9.5);
-        sh.rotVel.set((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16);
-      }
+      // Reveal fresh 3D smoldering blast crater
+      crater.group.visible = true;
+      crater.group.rotation.y = Math.random() * Math.PI * 2;
+      crater.craterMat.emissiveIntensity = 2.6;
+      crater.pitLight.intensity = 6.0;
 
       for (const p of firePuffs) {
         const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5).normalize();
@@ -971,7 +1103,10 @@
       embMat.opacity = 0;
       shockwave.material.opacity = 0;
       airWave.material.opacity = 0;
-      for (const sh of shards) sh.mesh.visible = false;
+      crater.group.visible = false;
+      crater.craterMat.emissiveIntensity = 0;
+      crater.pitLight.intensity = 0;
+      for (const w of crater.wisps) w.sprite.material.opacity = 0;
       for (const p of firePuffs) p.sprite.material.opacity = 0;
       for (const s of smokePuffs) s.sprite.material.opacity = 0;
       bodyMat.emissive.setHex(0x000000);
@@ -1073,21 +1208,28 @@
           coreFlash.material.opacity = Math.max(0, 1 - expTime * 4.2);
         }
 
-        for (const sh of shards) {
-          if (!sh.mesh.visible) continue;
-          sh.vel.y -= 13.8 * dt;
-          sh.mesh.position.addScaledVector(sh.vel, dt);
-          sh.mesh.rotation.x += sh.rotVel.x * dt;
-          sh.mesh.rotation.y += sh.rotVel.y * dt;
-          sh.mesh.rotation.z += sh.rotVel.z * dt;
-          if (sh.mesh.position.y < -1.58) {
-            sh.mesh.position.y = -1.58;
-            sh.vel.y *= -0.44;
-            sh.vel.x *= 0.73;
-            sh.vel.z *= 0.73;
-            sh.rotVel.multiplyScalar(0.76);
+        // Slowly cool crater coals from fiery orange down to faint glowing embers
+        const coalGlow = 0.22 + 2.38 * Math.exp(-expTime * 0.35);
+        crater.craterMat.emissiveIntensity = coalGlow;
+        crater.pitLight.intensity = 0.7 + 5.3 * Math.exp(-expTime * 0.45);
+
+        // Lingering slow wisps of smoke drifting up from the crater bowl
+        for (const w of crater.wisps) {
+          w.age += dt;
+          if (w.age >= w.maxAge) {
+            w.age = 0;
+            w.sprite.position.set((Math.random() - 0.5) * 1.1, 0.05, (Math.random() - 0.5) * 1.1);
+            w.sprite.material.rotation = Math.random() * Math.PI * 2;
           }
-          sh.mesh.material.emissiveIntensity = Math.max(0, 2.4 * Math.exp(-expTime * 1.05));
+          const t = w.age / w.maxAge;
+          w.sprite.position.x += w.driftX * dt;
+          w.sprite.position.y = -0.15 + t * 2.9;
+          w.sprite.position.z += w.driftZ * dt;
+          const sc = 0.9 + t * 2.8;
+          w.sprite.scale.set(sc, sc, 1);
+          w.sprite.material.rotation += w.rotSpeed * dt;
+          const ramp = Math.min(1, expTime * 0.5);
+          w.sprite.material.opacity = ramp * Math.sin(t * Math.PI) * 0.24;
         }
 
         for (const p of firePuffs) {
