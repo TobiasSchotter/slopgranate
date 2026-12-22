@@ -416,40 +416,43 @@
       }
     }
 
-    // --- Renderer, Scene, PBR Studio Environment ---
+    // --- Renderer, Scene, Subtle Studio Environment ---
+    const bgHex = 0x0d111a;
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0f131c, 0.025);
+    scene.background = new THREE.Color(bgHex);
+    scene.fog = new THREE.FogExp2(bgHex, 0.052);
 
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
     camera.position.set(0.15, 1.45, 6.6);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    // Real studio softbox reflections via PMREM RoomEnvironment!
+    // Subtle studio reflections (kept low so cast-iron stays matte, brass/steel get gentle sheen)
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.06).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.85;
+    scene.environmentIntensity = 0.24;
     pmremGenerator.dispose();
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 3.2;
-    controls.maxDistance = 13;
+    controls.minDistance = 3.4;
+    controls.maxDistance = 12;
+    controls.maxPolarAngle = Math.PI * 0.49;
     controls.target.set(0, 0.12, 0);
 
-    // Dynamic Studio Lighting + High-Res Soft Shadows
-    scene.add(new THREE.HemisphereLight(0xd0dfff, 0x1e222e, 0.65));
+    // Balanced Studio Lighting + Soft Grounded Shadows
+    scene.add(new THREE.HemisphereLight(0xb8c8e8, 0x161a24, 0.65));
 
-    const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.4);
+    const keyLight = new THREE.DirectionalLight(0xfff4e8, 2.0);
     keyLight.position.set(4.5, 8.5, 5.0);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -460,15 +463,15 @@
     keyLight.shadow.camera.top = 6;
     keyLight.shadow.camera.bottom = -6;
     keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.radius = 3;
+    keyLight.shadow.radius = 4;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x7cb3ff, 2.2);
-    rimLight.position.set(-6.0, 4.0, -5.5);
+    const rimLight = new THREE.DirectionalLight(0x7aa4e0, 1.35);
+    rimLight.position.set(-5.5, 4.2, -5.0);
     scene.add(rimLight);
 
-    const warmBounce = new THREE.DirectionalLight(0xff9252, 0.65);
-    warmBounce.position.set(3.5, -2.5, -4.0);
+    const warmBounce = new THREE.DirectionalLight(0xff9b62, 0.35);
+    warmBounce.position.set(3.5, -2.0, -4.0);
     scene.add(warmBounce);
 
     // Dynamic shadow-casting explosion flash light
@@ -478,7 +481,7 @@
     explosionLight.shadow.mapSize.set(1024, 1024);
     scene.add(explosionLight);
 
-    // --- Procedural PBR Surface Maps (Pure Cast-Iron, Zero Text) ---
+    // --- Seamless Procedural PBR Surface Maps (Matte Forged Cast-Iron, Zero Seam) ---
     function makeCastIronMaps() {
       const size = 512;
       const bumpCanvas = document.createElement("canvas");
@@ -492,13 +495,18 @@
       const rImg = rCtx.createImageData(size, size);
 
       for (let y = 0; y < size; y++) {
+        const v = (y / size) * Math.PI * 2;
         for (let x = 0; x < size; x++) {
+          const u = (x / size) * Math.PI * 2;
           const i = (y * size + x) * 4;
-          const fine = Math.random() * 34;
-          const wave = Math.sin(x * 0.045) * Math.cos(y * 0.045) * 18;
-          const pit = Math.random() > 0.985 ? -42 : 0;
-          const bVal = Math.max(0, Math.min(255, 128 + fine + wave + pit));
-          const rVal = Math.max(45, Math.min(185, 86 + fine * 1.4 - wave * 0.7 - pit * 0.6));
+          // Strictly periodic waves wrap seamlessly at u=0 / u=2pi -> ZERO UV seam
+          const grain = (Math.random() - 0.5) * 26;
+          const mottling =
+            Math.sin(u * 4) * Math.cos(v * 4) * 10 +
+            Math.sin(u * 9 + v * 7) * 6 +
+            Math.cos(u * 15 - v * 11) * 4;
+          const bVal = Math.max(0, Math.min(255, 128 + grain + mottling));
+          const rVal = Math.max(135, Math.min(225, 178 + grain * 0.7 - mottling * 0.8));
           bImg.data[i] = bImg.data[i + 1] = bImg.data[i + 2] = bVal;
           bImg.data[i + 3] = 255;
           rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = rVal;
@@ -507,13 +515,6 @@
       }
       bCtx.putImageData(bImg, 0, 0);
       rCtx.putImageData(rImg, 0, 0);
-
-      // Subtle machined brushing streaks on roughness
-      rCtx.strokeStyle = "rgba(210,210,210,0.06)";
-      for (let k = 0; k < 240; k++) {
-        const y = Math.random() * size;
-        rCtx.beginPath(); rCtx.moveTo(0, y); rCtx.lineTo(size, y); rCtx.stroke();
-      }
 
       const bumpTex = new THREE.CanvasTexture(bumpCanvas);
       const roughTex = new THREE.CanvasTexture(roughCanvas);
@@ -524,46 +525,17 @@
       return { bumpTex, roughTex };
     }
 
-    function makeFloorRoughnessTex() {
+    function makeFloorFadeAlphaTex() {
       const c = document.createElement("canvas");
       c.width = c.height = 512;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#8a8a8a";
+      const g = ctx.createRadialGradient(256, 256, 40, 256, 256, 248);
+      g.addColorStop(0.0, "rgba(255,255,255,1)");
+      g.addColorStop(0.45, "rgba(255,255,255,0.65)");
+      g.addColorStop(0.78, "rgba(255,255,255,0.14)");
+      g.addColorStop(1.0, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 6000; i++) {
-        const v = 95 + Math.floor(Math.random() * 75);
-        ctx.fillStyle = `rgb(${v},${v},${v})`;
-        ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(6, 6);
-      return tex;
-    }
-
-    function makeCrackEmissiveTex() {
-      const c = document.createElement("canvas");
-      c.width = 512; c.height = 256;
-      const ctx = c.getContext("2d");
-      ctx.fillStyle = "#000000";
-      ctx.fillRect(0, 0, 512, 256);
-      ctx.strokeStyle = "#ff5b12";
-      ctx.shadowColor = "#ffaa22";
-      ctx.shadowBlur = 10;
-
-      for (let k = 0; k < 24; k++) {
-        let x = Math.random() * 512;
-        let y = 36 + Math.random() * 184;
-        ctx.lineWidth = 1.0 + Math.random() * 2.2;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        for (let step = 0; step < 9; step++) {
-          x += (Math.random() - 0.5) * 42;
-          y += (Math.random() - 0.5) * 30;
-          ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
       return new THREE.CanvasTexture(c);
     }
 
@@ -635,21 +607,20 @@
     }
 
     const { bumpTex: ironBump, roughTex: ironRough } = makeCastIronMaps();
-    const crackTex = makeCrackEmissiveTex();
     const sparkTex = makeSparkTex();
     const cloudTex = makeCloudTex();
     const ringTex = makeRingTex();
 
-    // Dark reflective slate studio floor that catches shadows & dynamic firelight
+    // Seamless matte studio floor with radial fade -> zero horizon edge!
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(18, 64),
-      new THREE.MeshPhysicalMaterial({
-        color: 0x171b24,
-        metalness: 0.32,
-        roughness: 0.52,
-        roughnessMap: makeFloorRoughnessTex(),
-        clearcoat: 0.18,
-        clearcoatRoughness: 0.45
+      new THREE.PlaneGeometry(36, 36),
+      new THREE.MeshStandardMaterial({
+        color: 0x1b202b,
+        metalness: 0.08,
+        roughness: 0.92,
+        transparent: true,
+        alphaMap: makeFloorFadeAlphaTex(),
+        depthWrite: false
       })
     );
     floor.rotation.x = -Math.PI / 2;
@@ -657,52 +628,44 @@
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // --- Detailed Cast-Iron Bomb Assembly (Zero Text, High PBR Realism) ---
+    // --- Detailed Matte Cast-Iron Bomb Assembly (Zero Text, Zero Red Cracks) ---
     const bombGroup = new THREE.Group();
     scene.add(bombGroup);
 
-    const bodyMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1b1f28,
-      metalness: 0.88,
-      roughness: 0.36,
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x222630,
+      metalness: 0.58,
+      roughness: 0.68,
       roughnessMap: ironRough,
       bumpMap: ironBump,
-      bumpScale: 0.032,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.38,
-      emissive: new THREE.Color(0xff4a08),
-      emissiveMap: crackTex,
-      emissiveIntensity: 0.0
+      bumpScale: 0.024,
+      emissive: new THREE.Color(0x000000)
     });
     const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(1.36, 72, 72), bodyMat);
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
     bombGroup.add(bodyMesh);
 
-    const gunmetalMat = new THREE.MeshPhysicalMaterial({
-      color: 0x2c3240,
-      metalness: 0.94,
-      roughness: 0.24,
-      clearcoat: 0.3,
-      clearcoatRoughness: 0.25
+    const gunmetalMat = new THREE.MeshStandardMaterial({
+      color: 0x2f3542,
+      metalness: 0.72,
+      roughness: 0.48
     });
 
-    const brassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xd4a44c,
-      metalness: 0.95,
-      roughness: 0.20,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.2
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xc89a4a,
+      metalness: 0.80,
+      roughness: 0.36
     });
 
-    const steelMat = new THREE.MeshPhysicalMaterial({
-      color: 0xb8c0ce,
-      metalness: 0.96,
-      roughness: 0.18
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0x9aa4b4,
+      metalness: 0.82,
+      roughness: 0.32
     });
 
-    // Machined cast-iron equatorial weld flange + 16 recessed hex bolts
-    const seamBelt = new THREE.Mesh(new THREE.TorusGeometry(1.358, 0.03, 16, 72), gunmetalMat);
+    // Subtle flush cast-iron equatorial weld flange + 16 hex bolts
+    const seamBelt = new THREE.Mesh(new THREE.TorusGeometry(1.358, 0.018, 14, 72), gunmetalMat);
     seamBelt.rotation.x = Math.PI / 2;
     seamBelt.castShadow = true;
     bombGroup.add(seamBelt);
@@ -1011,7 +974,7 @@
       for (const sh of shards) sh.mesh.visible = false;
       for (const p of firePuffs) p.sprite.material.opacity = 0;
       for (const s of smokePuffs) s.sprite.material.opacity = 0;
-      bodyMat.emissiveIntensity = 0;
+      bodyMat.emissive.setHex(0x000000);
       pinGroup.rotation.z = 0;
       actionBtn.textContent = "Light Fuse";
       actionBtn.classList.remove("armed");
@@ -1070,7 +1033,7 @@
           } else {
             rebuildFuse(fuseProgress);
             const heat = 1 - fuseProgress;
-            bodyMat.emissiveIntensity = Math.pow(heat, 1.35) * 4.2;
+            bodyMat.emissive.setRGB(heat * 0.12, heat * 0.025, 0);
             const jitter = Math.pow(heat, 1.5) * 0.11;
             bombGroup.position.x = (Math.random() - 0.5) * jitter;
             bombGroup.position.z = (Math.random() - 0.5) * jitter;
