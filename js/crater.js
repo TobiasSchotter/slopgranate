@@ -441,11 +441,13 @@ export function createFloorAndCrater(textures) {
           vec3 spalledWall = vec3(0.024, 0.025, 0.029) * (0.35 + 1.15 * coarseRock) * (0.45 + 0.85 * fineGrit);
           spalledWall = mix(spalledWall, vec3(0.009, 0.009, 0.011), sootPatch * 0.62);
 
-          // Recessed pitch-black charred crust border immediately flanking the glowing Voronoi magma splits!
-          vec2 cWarp = vec2(fbm2(vFloorLocal.xz * 1.9 + vec2(1.4, -2.3)), fbm2(vFloorLocal.xz * 1.9 + vec2(-3.1, 4.2)));
-          vec2 cVor = voronoiCrust(vFloorLocal.xz * 2.45 + (cWarp - 0.5) * 1.15);
-          float crustEdgeAO = smoothstep(0.04, 0.28, cVor.x);
-          charredPit *= (0.18 + 0.82 * crustEdgeAO);
+          // Recessed pitch-black charred crust border only inside deep pit (skips Voronoi outside r > 1.38 for speed!)
+          if (dist < 1.38) {
+            vec2 cWarp = vec2(fbm2(vFloorLocal.xz * 1.9 + vec2(1.4, -2.3)), fbm2(vFloorLocal.xz * 1.9 + vec2(-3.1, 4.2)));
+            vec2 cVor = voronoiCrust(vFloorLocal.xz * 2.45 + (cWarp - 0.5) * 1.15);
+            float crustEdgeAO = smoothstep(0.04, 0.28, cVor.x);
+            charredPit *= (0.18 + 0.82 * crustEdgeAO);
+          }
 
           diffuseColor.rgb = mix(diffuseColor.rgb, charredPit, pitMask * 0.98);
           diffuseColor.rgb = mix(diffuseColor.rgb, spalledWall, wallMask * 0.94);
@@ -463,25 +465,14 @@ export function createFloorAndCrater(textures) {
           float dWall = length(vFloorLocal.xz);
           float wallBumpMask = (1.0 - smoothstep(1.55, 3.3, dWall)) * uCraterReveal;
           if (wallBumpMask > 0.005) {
-            // Pure 3D world-space analytic fractured concrete/basalt rock spall normal relief (ZERO UV stretch!)
-            const float e = 0.028;
+            // Pure 3D world-space analytic fractured concrete/basalt rock spall normal relief (fast, zero UV stretch!)
+            const float e = 0.032;
             vec3 p3 = vFloorLocal * 3.8;
-            float hC = rockFbm3(p3) * 0.62 + vnoise3f(p3 * 3.2) * 0.38;
-            float hX = rockFbm3(p3 + vec3(e, 0.0, 0.0)) * 0.62 + vnoise3f((p3 + vec3(e, 0.0, 0.0)) * 3.2) * 0.38;
-            float hY = rockFbm3(p3 + vec3(0.0, e, 0.0)) * 0.62 + vnoise3f((p3 + vec3(0.0, e, 0.0)) * 3.2) * 0.38;
-            float hZ = rockFbm3(p3 + vec3(0.0, 0.0, e)) * 0.62 + vnoise3f((p3 + vec3(0.0, 0.0, e)) * 3.2) * 0.38;
+            float hC = rockFbm3(p3);
+            float hX = rockFbm3(p3 + vec3(e, 0.0, 0.0));
+            float hY = rockFbm3(p3 + vec3(0.0, e, 0.0));
+            float hZ = rockFbm3(p3 + vec3(0.0, 0.0, e));
             vec3 rockGrad = vec3(hX - hC, hY - hC, hZ - hC) / e;
-            // Carve physical beveled lip along Voronoi crust cracks in the deep pit!
-            if (dWall < 1.45) {
-              vec2 cw = vec2(fbm2(vFloorLocal.xz * 1.9 + vec2(1.4, -2.3)), fbm2(vFloorLocal.xz * 1.9 + vec2(-3.1, 4.2)));
-              vec2 q0 = vFloorLocal.xz * 2.45 + (cw - 0.5) * 1.15;
-              float c0 = smoothstep(0.0, 0.18, voronoiCrust(q0).x);
-              float cX = smoothstep(0.0, 0.18, voronoiCrust(q0 + vec2(0.045, 0.0)).x);
-              float cZ = smoothstep(0.0, 0.18, voronoiCrust(q0 + vec2(0.0, 0.045)).x);
-              float pitB = 1.0 - smoothstep(0.4, 1.38, dWall);
-              rockGrad.x += ((cX - c0) / 0.045) * 0.85 * pitB;
-              rockGrad.z += ((cZ - c0) / 0.045) * 0.85 * pitB;
-            }
             vec3 vGrad = vFloorToView * rockGrad;
             vec3 tGrad = vGrad - normal * dot(vGrad, normal);
             normal = normalize(normal - tGrad * 0.24 * wallBumpMask);

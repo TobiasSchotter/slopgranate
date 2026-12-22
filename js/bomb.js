@@ -261,44 +261,13 @@ export function createBombAssembly(textures) {
           );
         }
 
-        vec3 hash33(vec3 p) {
-          p = vec3(
-            dot(p, vec3(127.1, 311.7, 74.7)),
-            dot(p, vec3(269.5, 183.3, 246.1)),
-            dot(p, vec3(113.5, 271.9, 124.6))
-          );
-          return fract(sin(p) * 43758.5453);
-        }
-
-        // Fast 2x2x2 isotropic 3D spherical Worley distance -> 100% round organic sand-cast dimples (3.4x faster!)
-        float worleyPit3(vec3 x) {
-          vec3 p = x - 0.5;
-          vec3 n = floor(p);
-          vec3 f = fract(p);
-          float md = 4.0;
-          for (int k = 0; k <= 1; k++) {
-            for (int j = 0; j <= 1; j++) {
-              for (int i = 0; i <= 1; i++) {
-                vec3 g = vec3(float(i), float(j), float(k));
-                vec3 o = hash33(n + g);
-                if (o.z > 0.36) continue;
-                vec3 r = g + (0.18 + 0.64 * o) - f;
-                md = min(md, dot(r, r));
-              }
-            }
-          }
-          return sqrt(md);
-        }
-
-        // Smooth 3D Worley-pitted sand-cast iron heightfield
+        // Sleek, fine, uniform precision-forged cast-iron micro-grain (clean satin ordnance finish — NOT 200-year ditch corrosion!)
         float castIronHeight(vec3 p) {
-          float n1 = vnoise3(p * 6.5) * 0.38;
-          float n2 = vnoise3(p * 17.0 + vec3(4.1, -2.3, 1.7)) * 0.28;
-          float n3 = vnoise3(p * 40.0 + vec3(-3.2, 5.4, -1.9)) * 0.18;
-          float n4 = vnoise3(p * 82.0) * 0.10;
-          float pitD = worleyPit3(p * 14.5 + vec3(3.1, 7.4, -2.2));
-          float pit = -smoothstep(0.28, 0.04, pitD) * 0.44;
-          return n1 + n2 + n3 + n4 + pit;
+          float n1 = vnoise3(p * 14.0) * 0.35;
+          float n2 = vnoise3(p * 36.0 + vec3(4.1, -2.3, 1.7)) * 0.35;
+          float n3 = vnoise3(p * 82.0 + vec3(-3.2, 5.4, -1.9)) * 0.22;
+          float n4 = vnoise3(p * 155.0) * 0.08;
+          return n1 + n2 + n3 + n4;
         }`
       )
       .replace(
@@ -308,37 +277,33 @@ export function createBombAssembly(textures) {
         float pitMask = clamp(-ironH * 1.4, 0.0, 1.0);
         float ridgeMask = smoothstep(0.45, 0.88, ironH);
 
-        // Rich deep oiled black cast-iron albedo (tight, dry, weighty — zero pale milky-grey patches!)
-        vec3 baseIron  = vec3(0.032, 0.035, 0.041);
-        vec3 ridgeIron = vec3(0.068, 0.072, 0.082);
-        vec3 oxideDust = vec3(0.088, 0.048, 0.028);
+        // Clean, menacing precision-forged matte-satin black iron (subtle tactile grain, zero blotchy corrosion!)
+        vec3 baseIron  = vec3(0.028, 0.031, 0.038);
+        vec3 ridgeIron = vec3(0.046, 0.050, 0.060);
+        vec3 ironCol = mix(baseIron, ridgeIron, smoothstep(0.32, 0.78, ironH));
 
-        float oxidePatch = smoothstep(0.58, 0.86, vnoise3(vLocalPos * 4.4 + vec3(2.0, 1.0, 3.0)));
-        vec3 ironCol = mix(baseIron, ridgeIron, ridgeMask);
-        ironCol = mix(ironCol, oxideDust, pitMask * 0.48 + oxidePatch * 0.16);
-
-        // Crease AO around collar weld, lug weld, equatorial parting recess & grounded bottom tangent
-        float neckAO = smoothstep(1.10, 1.38, vLocalPos.y);
+        // Subtle machined crease AO around collar weld, lug weld, equatorial parting line & bottom contact
+        float neckAO = smoothstep(1.12, 1.38, vLocalPos.y);
         float lugDist = length(vLocalPos - vec3(-0.68, 1.08, 0.16));
-        float lugAO = 1.0 - smoothstep(0.18, 0.42, lugDist);
+        float lugAO = 1.0 - smoothstep(0.18, 0.40, lugDist);
         float bottomContact = smoothstep(-0.92, -1.35, vLocalPos.y);
-        float seamRecess = exp(-pow((abs(vLocalPos.y) - 0.022) / 0.016, 2.0));
-        float patina = 1.0 - neckAO * 0.48 - lugAO * 0.36 - bottomContact * 0.68 - seamRecess * 0.22;
-        diffuseColor.rgb = ironCol * clamp(patina, 0.14, 1.0);`
+        float seamRecess = exp(-pow((abs(vLocalPos.y) - 0.020) / 0.015, 2.0));
+        float patina = 1.0 - neckAO * 0.44 - lugAO * 0.32 - bottomContact * 0.68 - seamRecess * 0.18;
+        diffuseColor.rgb = ironCol * clamp(patina, 0.16, 1.0);`
       )
       .replace(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
+        // Clean uniform satin-matte forged iron finish (0.44 - 0.64) with fine micro-grain breakup
         float rH = castIronHeight(vLocalPos);
-        float dryValley = smoothstep(0.76, 0.22, rH);
-        roughnessFactor = mix(0.55, 0.93, dryValley);
-        roughnessFactor = clamp(roughnessFactor + smoothstep(1.12, 1.38, vLocalPos.y) * 0.06, 0.50, 0.96);`
+        roughnessFactor = mix(0.64, 0.44, smoothstep(0.25, 0.78, rH));
+        roughnessFactor = clamp(roughnessFactor + smoothstep(1.12, 1.38, vLocalPos.y) * 0.08, 0.42, 0.78);`
       )
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
-        // Per-pixel analytic 4-tap tetrahedron 3D gradient -> 100% smooth micro-relief, ZERO 2x2 quad pixelation!
-        const float eps = 0.0075;
+        // Subtle, crisp per-pixel forged micro-grain relief (clean & refined, zero deep crusty craters!)
+        const float eps = 0.0055;
         vec2 k = vec2(1.0, -1.0);
         vec3 objGrad = (
           k.xyy * castIronHeight(vLocalPos + k.xyy * eps) +
@@ -346,10 +311,9 @@ export function createBombAssembly(textures) {
           k.yxy * castIronHeight(vLocalPos + k.yxy * eps) +
           k.xxx * castIronHeight(vLocalPos + k.xxx * eps)
         ) / (4.0 * eps);
-        // Transform object-space gradient to view space via varying normalMatrix (100% smooth per-pixel!)
         vec3 viewGrad = vObjToView * objGrad;
         vec3 tangGrad = viewGrad - normal * dot(viewGrad, normal);
-        normal = normalize(normal - tangGrad * 0.036);`
+        normal = normalize(normal - tangGrad * 0.0095);`
       )
       .replace(
         "#include <lights_fragment_end>",

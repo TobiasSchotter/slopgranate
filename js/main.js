@@ -32,7 +32,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.25 : 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
@@ -108,7 +108,7 @@ new RGBELoader().load(
     hdr.dispose();
     pmrem.dispose();
     hdriReady = true;
-    composer.render();
+    renderFrame();
   },
   undefined,
   (err) => {
@@ -124,7 +124,7 @@ function loadTex(path) {
     path,
     () => {
       pendingTextures = Math.max(0, pendingTextures - 1);
-      if (pendingTextures === 0 && hdriReady) composer.render();
+      if (pendingTextures === 0 && hdriReady) renderFrame();
     },
     undefined,
     () => { pendingTextures = Math.max(0, pendingTextures - 1); }
@@ -151,17 +151,79 @@ scene.add(bomb.group);
 
 const vfx = createVFXSystem(scene, floorCrater.floorY);
 
-// --- Multisampled HDR EffectComposer + Restrained Selective Bloom + Heat Shockwave ---
+// --- Multisampled HDR EffectComposer + Half-Res Volumetric Pyro Composite + Restrained Bloom ---
 const renderTarget = new THREE.WebGLRenderTarget(
   window.innerWidth,
   window.innerHeight,
   {
     type: THREE.HalfFloatType,
-    samples: isMobile ? 0 : 4,
+    samples: isMobile ? 0 : 2,
   }
 );
+
+// Half-resolution offscreen target for the GPU volumetric raymarcher (4x fewer pixels -> silky 60 FPS!)
+const volScale = isMobile ? 0.42 : 0.5;
+const volTarget = new THREE.WebGLRenderTarget(
+  Math.max(1, Math.round(window.innerWidth * volScale)),
+  Math.max(1, Math.round(window.innerHeight * volScale)),
+  {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    depthBuffer: false,
+  }
+);
+
+const VolCompositeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    tVol: { value: volTarget.texture },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform sampler2D tVol;
+    varying vec2 vUv;
+    void main() {
+      vec4 base = texture2D(tDiffuse, vUv);
+      vec4 vol = texture2D(tVol, vUv);
+      // Premultiplied alpha composite directly in linear HDR space (feeds cleanly into UnrealBloomPass!)
+      gl_FragColor = vec4(base.rgb * (1.0 - vol.a) + vol.rgb, base.a);
+    }
+  `,
+};
+
 const composer = new EffectComposer(renderer, renderTarget);
 composer.addPass(new RenderPass(scene, camera));
+
+const volCompositePass = new ShaderPass(VolCompositeShader);
+volCompositePass.uniforms.tVol.value = volTarget.texture;
+volCompositePass.enabled = false;
+composer.addPass(volCompositePass);
+
+const prevClearColor = new THREE.Color();
+function renderFrame() {
+  if (vfx.isVolumetricActive()) {
+    const prevAlpha = renderer.getClearAlpha();
+    renderer.getClearColor(prevClearColor);
+    renderer.setRenderTarget(volTarget);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(vfx.volScene, camera);
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(prevClearColor, prevAlpha);
+    volCompositePass.enabled = true;
+  } else {
+    volCompositePass.enabled = false;
+  }
+  composer.render();
+}
 
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth * 0.5, window.innerHeight * 0.5),
@@ -390,7 +452,7 @@ window.__slopDebug = {
   },
   renderNow() {
     controls.update();
-    composer.render();
+    renderFrame();
   },
   pause() { qaPaused = true; },
   resume() { qaPaused = false; },
@@ -399,21 +461,21 @@ window.__slopDebug = {
     camera.position.set(x, y, z);
     controls.target.set(tx, ty, tz);
     controls.update();
-    composer.render();
+    renderFrame();
   },
   resetCamera() {
     userOrbited = false;
     camera.position.copy(DEFAULT_CAM_POS);
     controls.target.copy(DEFAULT_CAM_TARGET);
     controls.update();
-    composer.render();
+    renderFrame();
   },
   armAndStep(seconds) {
     if (state === "idle") lightFuse();
     const steps = Math.max(1, Math.round(seconds / 0.033));
     for (let i = 0; i < steps; i++) stepFrame(0.033);
     controls.update();
-    composer.render();
+    renderFrame();
   },
   detonateAndStepTo(targetExpSeconds) {
     if (state !== "exploded") triggerExplosion();
@@ -422,12 +484,14 @@ window.__slopDebug = {
       stepFrame(0.033);
     }
     controls.update();
-    composer.render();
+    renderFrame();
   },
   getState: () => ({ state, expTime, fuseProgress }),
 };
 
+// Pre-compile BOTH main scene AND volumetric explosion shader so frame-0 detonation has ZERO hitch!
 renderer.compile(scene, camera);
+renderer.compile(vfx.volScene, camera);
 
 const clock = new THREE.Clock();
 
@@ -512,7 +576,7 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   stepFrame(dt);
   controls.update();
-  composer.render();
+  renderFrame();
 }
 animate();
 
@@ -523,6 +587,7 @@ window.addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
+  volTarget.setSize(Math.max(1, Math.round(w * volScale)), Math.max(1, Math.round(h * volScale)));
   bloomPass.resolution.set(w * 0.5, h * 0.5);
   cinematicPass.uniforms.uAspect.value = w / h;
 });
