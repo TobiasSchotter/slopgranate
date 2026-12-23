@@ -268,7 +268,7 @@ export function createFloorAndCrater(textures, noise3D) {
   const group = new THREE.Group();
   group.position.y = floorY;
 
-  const floorGeo = buildWarpedCartesianFloor(144, 48);
+  const floorGeo = buildWarpedCartesianFloor(96, 48);
   const buffers = precomputeCraterDisplacement(floorGeo);
 
   for (const t of [textures.floorDiff, textures.floorArm, textures.floorNor]) {

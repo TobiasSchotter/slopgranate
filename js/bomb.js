@@ -258,97 +258,129 @@ export function createBombAssembly(textures, noise3D) {
   shellMesh.receiveShadow = true;
   group.add(shellMesh);
 
-  // --- 2. Filleted Cast-Iron Neck Boss & Aged Machined Bronze Fuze Plug ---
+  // --- 2. Filleted Cast-Iron Neck Boss & Flush-Seated Turned Naval Bronze Fuze Collar (ZERO Z-fighting!) ---
   const bossPts = [
-    new THREE.Vector2(0.70, 1.16),
-    new THREE.Vector2(0.59, 1.24),
-    new THREE.Vector2(0.515, 1.325),
-    new THREE.Vector2(0.49, 1.385),
-    new THREE.Vector2(0.46, 1.408),
-    new THREE.Vector2(0.41, 1.408),
+    new THREE.Vector2(0.70, 1.15),
+    new THREE.Vector2(0.59, 1.23),
+    new THREE.Vector2(0.51, 1.315),
+    new THREE.Vector2(0.475, 1.375),
+    new THREE.Vector2(0.455, 1.392),
+    new THREE.Vector2(0.402, 1.392),
   ];
-  const bossMesh = new THREE.Mesh(new THREE.LatheGeometry(bossPts, 72), ironMat);
+  const bossMesh = new THREE.Mesh(new THREE.LatheGeometry(bossPts, 96), ironMat);
   bossMesh.castShadow = true;
   bossMesh.receiveShadow = true;
   group.add(bossMesh);
 
-  // Smooth brushed satin-bronze collar (ZERO high-frequency specular flickering/shimmer while rotating!)
-  const bronzeMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x916e3d),
-    roughnessMap: grainRough,
-    roughness: 0.48,
-    metalness: 0.86,
-    normalMap: grainNor,
-    normalScale: new THREE.Vector2(0.18, 0.18),
-  });
-  const satinBandMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x806034),
-    roughnessMap: grainRough,
-    roughness: 0.54,
-    metalness: 0.84,
-    normalMap: grainNor,
-    normalScale: new THREE.Vector2(0.32, 0.32),
-  });
-
-  // Subtle machined collar base rings (wider pitch -> zero sub-pixel shimmering!)
-  const threadPts = [new THREE.Vector2(0.40, 1.39)];
-  for (let i = 0; i < 3; i++) {
-    const y0 = 1.39 + i * 0.027;
-    threadPts.push(new THREE.Vector2(0.428, y0 + 0.012));
-    threadPts.push(new THREE.Vector2(0.410, y0 + 0.025));
-  }
-  threadPts.push(new THREE.Vector2(0.410, 1.475));
-  const threadMesh = new THREE.Mesh(new THREE.LatheGeometry(threadPts, 72), bronzeMat);
-  threadMesh.castShadow = true;
-  group.add(threadMesh);
-
-  // Clean brushed satin-bronze grip collar with crisp beveled chamfers (no noisy aliasing knurl!)
-  const knurlMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.445, 0.445, 0.095, 72, 1, true),
-    satinBandMat
-  );
-  knurlMesh.position.y = 1.522;
-  knurlMesh.castShadow = true;
-  group.add(knurlMesh);
-
-  // Beveled top cap
-  const capPts = [
-    new THREE.Vector2(0.404, 1.468),
-    new THREE.Vector2(0.445, 1.475),
-    new THREE.Vector2(0.445, 1.568),
-    new THREE.Vector2(0.415, 1.595),
-    new THREE.Vector2(0.255, 1.602),
-    new THREE.Vector2(0.235, 1.622),
-    new THREE.Vector2(0.195, 1.675),
-    new THREE.Vector2(0.155, 1.692),
-    new THREE.Vector2(0.105, 1.692),
-    new THREE.Vector2(0.092, 1.66),
-  ];
-  const capMesh = new THREE.Mesh(new THREE.LatheGeometry(capPts, 72), bronzeMat);
-  capMesh.castShadow = true;
-  capMesh.receiveShadow = true;
-  group.add(capMesh);
-
-  // Crimped dark gunmetal fuse exit ferrule
+  // Blackened machined steel material (crush gasket, top compression collet & forged carry ring)
   const gunmetalMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(0x2d313a),
+    color: new THREE.Color(0x1e2127),
     roughnessMap: grainRough,
-    roughness: 0.56,
-    metalness: 0.86,
+    roughness: 0.50,
+    metalness: 0.82,
     normalMap: grainNor,
-    normalScale: new THREE.Vector2(0.32, 0.32),
+    normalScale: new THREE.Vector2(0.20, 0.20),
   });
-  const ferrulePts = [
-    new THREE.Vector2(0.125, 1.682),
-    new THREE.Vector2(0.122, 1.716),
-    new THREE.Vector2(0.106, 1.734),
-    new THREE.Vector2(0.088, 1.744),
-    new THREE.Vector2(0.064, 1.740),
-    new THREE.Vector2(0.056, 1.66),
+
+  // Base mechanical reveal / blackened-steel crush gasket tucked cleanly beneath bronze collar
+  const gasketPts = [
+    new THREE.Vector2(0.398, 1.388),
+    new THREE.Vector2(0.406, 1.390),
+    new THREE.Vector2(0.406, 1.408),
+    new THREE.Vector2(0.398, 1.410),
   ];
-  const ferruleMesh = new THREE.Mesh(new THREE.LatheGeometry(ferrulePts, 48), gunmetalMat);
-  ferruleMesh.castShadow = true;
-  group.add(ferruleMesh);
+  const gasketMesh = new THREE.Mesh(new THREE.LatheGeometry(gasketPts, 96), gunmetalMat);
+  gasketMesh.castShadow = true;
+  group.add(gasketMesh);
+
+  // Muted Satin Aged Naval Bronze (Leica x Naval Ordnance aesthetic — desaturated champagne-bronze, zero yellow chrome!)
+  const bronzeMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0x9c8359),
+    roughnessMap: grainRough,
+    roughness: 0.40,
+    metalness: 0.90,
+    normalMap: grainNor,
+    normalScale: new THREE.Vector2(0.14, 0.14),
+    clearcoat: 0.0,
+    envMapIntensity: 0.88,
+  });
+
+  // Subtle patina darkening inside the 2 turned horizontal relief grooves + base/deck transitions
+  bronzeMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCollarPos;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCollarPos = position;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCollarPos;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        // Darken patina slightly inside the 2 turned horizontal relief grooves & base reveal
+        float g1 = exp(-pow((vCollarPos.y - 1.448) / 0.0085, 2.0));
+        float g2 = exp(-pow((vCollarPos.y - 1.476) / 0.0085, 2.0));
+        float grooveAO = clamp(g1 + g2, 0.0, 1.0);
+        float baseAO = 1.0 - smoothstep(1.406, 1.425, vCollarPos.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.095, 0.06), grooveAO * 0.52 + baseAO * 0.32);`
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        float rg1 = exp(-pow((vCollarPos.y - 1.448) / 0.009, 2.0));
+        float rg2 = exp(-pow((vCollarPos.y - 1.476) / 0.009, 2.0));
+        roughnessFactor = clamp(roughnessFactor + (rg1 + rg2) * 0.22, 0.30, 0.68);`
+      );
+  };
+
+  // ONE single watertight LatheGeometry for the entire bronze fuze collar (ZERO overlapping meshes, ZERO Z-fighting!)
+  const collarPts = [
+    new THREE.Vector2(0.398, 1.406),
+    new THREE.Vector2(0.415, 1.406), // Flush base seat
+    new THREE.Vector2(0.427, 1.418), // Crisp 45-deg bottom chamfer
+    new THREE.Vector2(0.427, 1.441), // Lower drum flat
+    // Turned relief groove 1 (baked cleanly into lathe profile)
+    new THREE.Vector2(0.416, 1.446),
+    new THREE.Vector2(0.416, 1.450),
+    new THREE.Vector2(0.427, 1.455),
+    new THREE.Vector2(0.427, 1.469), // Mid drum flat
+    // Turned relief groove 2
+    new THREE.Vector2(0.416, 1.474),
+    new THREE.Vector2(0.416, 1.478),
+    new THREE.Vector2(0.427, 1.483),
+    new THREE.Vector2(0.427, 1.501), // Upper drum flat
+    new THREE.Vector2(0.413, 1.515), // Crisp 45-deg top chamfer
+    // Low-profile horizontal deck & compact stepped shoulder
+    new THREE.Vector2(0.296, 1.515),
+    new THREE.Vector2(0.286, 1.523),
+    new THREE.Vector2(0.282, 1.550),
+    new THREE.Vector2(0.273, 1.559), // Crisp shoulder top chamfer
+    new THREE.Vector2(0.116, 1.559), // Recessed flat deck meeting collet
+    new THREE.Vector2(0.112, 1.542),
+  ];
+  const collarMesh = new THREE.Mesh(new THREE.LatheGeometry(collarPts, 96), bronzeMat);
+  collarMesh.castShadow = true;
+  collarMesh.receiveShadow = true;
+  group.add(collarMesh);
+
+  // Flush, low-profile blackened machined-steel compression collet + dark recessed fuse bore
+  const colletPts = [
+    new THREE.Vector2(0.116, 1.556),
+    new THREE.Vector2(0.114, 1.570),
+    new THREE.Vector2(0.104, 1.579), // Crisp chamfered lip
+    new THREE.Vector2(0.072, 1.579),
+    new THREE.Vector2(0.068, 1.572),
+    new THREE.Vector2(0.068, 1.525), // Deep dark bore wall
+  ];
+  const colletMesh = new THREE.Mesh(new THREE.LatheGeometry(colletPts, 64), gunmetalMat);
+  colletMesh.castShadow = true;
+  group.add(colletMesh);
+
+  // True matte-black recessed bore cavity floor so rope emerges from a real machined hole
+  const boreHole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.067, 0.067, 0.01, 32),
+    new THREE.MeshBasicMaterial({ color: 0x040507 })
+  );
+  boreHole.position.y = 1.564;
+  group.add(boreHole);
 
   // --- 3. Cast-Iron Shoulder Lug + Forged Blackened Gunmetal Carry Ring ---
   const lugGroup = new THREE.Group();
@@ -386,14 +418,14 @@ export function createBombAssembly(textures, noise3D) {
 
   group.add(lugGroup);
 
-  // --- 4. True 3-Strand Braided Hemp Fuse (Unlit Dry Tip in IDLE -> 3-Zone Glowing Burn when ARMED!) ---
+  // --- 4. True 3-Strand Braided Hemp Fuse emerging cleanly from the machined collet bore ---
   const fuseCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, 1.71, 0.0),
-    new THREE.Vector3(0.05, 2.00, 0.04),
-    new THREE.Vector3(0.28, 2.26, -0.04),
-    new THREE.Vector3(0.60, 2.28, 0.05),
-    new THREE.Vector3(0.84, 2.08, 0.12),
-    new THREE.Vector3(0.98, 2.15, 0.18),
+    new THREE.Vector3(0.0, 1.54, 0.0),
+    new THREE.Vector3(0.05, 1.88, 0.04),
+    new THREE.Vector3(0.28, 2.15, -0.04),
+    new THREE.Vector3(0.60, 2.17, 0.05),
+    new THREE.Vector3(0.84, 1.98, 0.12),
+    new THREE.Vector3(0.98, 2.05, 0.18),
   ]);
 
   const ropeDiff = textures.ropeDiff;

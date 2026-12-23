@@ -101,7 +101,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 pmrem.compileEquirectangularShader();
 
 new RGBELoader().load(
-  "./assets/studio_small_08_1k.hdr",
+  "./assets/studio_small_08_256.hdr",
   (hdr) => {
     const envRT = pmrem.fromEquirectangular(hdr);
     scene.environment = envRT.texture;
@@ -143,8 +143,8 @@ const textures = {
   ropeNor: loadTex("./assets/rope_nor.webp"),
 };
 
-// --- Pre-baked Seamless 64^3 Hardware Volume Noise Texture (shared by bomb, crater & volumetric explosion!) ---
-const noise3D = createVolumeNoiseTexture(64);
+// --- Fast Pre-baked Seamless 32^3 Hardware Volume Noise Texture (<10ms CPU startup!) ---
+const noise3D = createVolumeNoiseTexture(32);
 
 // --- Scene Assemblies ---
 const floorCrater = createFloorAndCrater(textures, noise3D);
@@ -493,9 +493,9 @@ window.__slopDebug = {
   getState: () => ({ state, expTime, fuseProgress }),
 };
 
-// Pre-compile BOTH main scene AND volumetric explosion shader so frame-0 detonation has ZERO hitch!
+// Compile main scene immediately; defer volumetric explosion shader compile off the critical first-paint path!
 renderer.compile(scene, camera);
-renderer.compile(vfx.volScene, camera);
+setTimeout(() => { renderer.compile(vfx.volScene, camera); }, 450);
 
 const clock = new THREE.Clock();
 
