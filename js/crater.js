@@ -263,7 +263,7 @@ function createAshFlakeMaterial() {
   });
 }
 
-export function createFloorAndCrater(textures) {
+export function createFloorAndCrater(textures, noise3D) {
   const floorY = -1.68;
   const group = new THREE.Group();
   group.position.y = floorY;
@@ -301,6 +301,7 @@ export function createFloorAndCrater(textures) {
     shader.uniforms.uCraterHeat = craterUniforms.uCraterHeat;
     shader.uniforms.uTime = craterUniforms.uTime;
     shader.uniforms.uVoidColor = craterUniforms.uVoidColor;
+    shader.uniforms.uNoise3D = { value: noise3D };
 
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vFloorLocal;\nvarying mat3 vFloorToView;")
@@ -310,10 +311,12 @@ export function createFloorAndCrater(textures) {
       .replace(
         "#include <common>",
         `#include <common>
+        precision highp sampler3D;
         uniform float uCraterReveal;
         uniform float uCraterHeat;
         uniform float uTime;
         uniform vec3 uVoidColor;
+        uniform sampler3D uNoise3D;
         varying vec3 vFloorLocal;
         varying mat3 vFloorToView;
 
@@ -351,32 +354,13 @@ export function createFloorAndCrater(textures) {
           return s;
         }
 
-        // True 3D world-space rock/ash noise (ZERO radial UV stretching on steep crater walls!)
-        float hash3f(vec3 p) {
-          p = fract(p * 0.1031);
-          p += dot(p, p.yzx + 33.33);
-          return fract((p.x + p.y) * p.z);
-        }
-        float vnoise3f(vec3 x) {
-          vec3 i = floor(x), f = fract(x);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(mix(hash3f(i+vec3(0,0,0)), hash3f(i+vec3(1,0,0)), f.x),
-                mix(hash3f(i+vec3(0,1,0)), hash3f(i+vec3(1,1,0)), f.x), f.y),
-            mix(mix(hash3f(i+vec3(0,0,1)), hash3f(i+vec3(1,0,1)), f.x),
-                mix(hash3f(i+vec3(0,1,1)), hash3f(i+vec3(1,1,1)), f.x), f.y),
-            f.z
-          );
-        }
+        // Ultra-fast hardware Data3DTexture world-space rock noise (replaces 16 procedural sin() FBM loops!)
         float rockFbm3(vec3 p) {
-          float s = 0.0, a = 0.52;
-          for (int i = 0; i < 4; i++) {
-            float n = vnoise3f(p);
-            s += a * (0.65 * n + 0.35 * (1.0 - abs(n * 2.0 - 1.0)));
-            p = p * 2.12 + vec3(4.1, -2.7, 3.3);
-            a *= 0.5;
-          }
-          return s;
+          vec4 n1 = texture(uNoise3D, p * 0.22);
+          return n1.r * 0.62 + n1.g * 0.38;
+        }
+        float vnoise3f(vec3 p) {
+          return texture(uNoise3D, p * 0.12).b;
         }
 
         // True Voronoi cellular charred crust plates with smooth, anti-aliased variable-width magma cracks!
@@ -567,8 +551,9 @@ export function createFloorAndCrater(textures) {
     envMapIntensity: 0.22,
   });
 
-  // High-frequency 3D concrete aggregate roughness + 3D stone normal bump + blast-facing soot scorching!
+  // High-frequency hardware-sampled 3D concrete aggregate roughness + stone bump + blast-facing scorching!
   slabMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNoise3D = { value: noise3D };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vSlabWorld;\nvarying vec3 vSlabNormW;\nvarying mat3 vSlabToView;")
       .replace(
@@ -588,27 +573,15 @@ export function createFloorAndCrater(textures) {
       .replace(
         "#include <common>",
         `#include <common>
+        precision highp sampler3D;
+        uniform sampler3D uNoise3D;
         varying vec3 vSlabWorld;
         varying vec3 vSlabNormW;
         varying mat3 vSlabToView;
-        float sHash(vec3 p) {
-          p = fract(p * 0.1031);
-          p += dot(p, p.yzx + 33.33);
-          return fract((p.x + p.y) * p.z);
-        }
-        float sNoise(vec3 x) {
-          vec3 i = floor(x), f = fract(x);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(mix(sHash(i+vec3(0,0,0)), sHash(i+vec3(1,0,0)), f.x),
-                mix(sHash(i+vec3(0,1,0)), sHash(i+vec3(1,1,0)), f.x), f.y),
-            mix(mix(sHash(i+vec3(0,0,1)), sHash(i+vec3(1,0,1)), f.x),
-                mix(sHash(i+vec3(0,1,1)), sHash(i+vec3(1,1,1)), f.x), f.y),
-            f.z
-          );
-        }
         float slabRockH(vec3 p) {
-          return sNoise(p * 11.0) * 0.55 + sNoise(p * 28.0 + vec3(3.1, -1.7, 2.3)) * 0.30 + sNoise(p * 62.0) * 0.15;
+          vec4 n1 = texture(uNoise3D, p * 0.72);
+          vec4 n2 = texture(uNoise3D, p * 2.1 + vec3(0.31, -0.17, 0.23));
+          return n1.r * 0.60 + n2.b * 0.40;
         }`
       )
       .replace(

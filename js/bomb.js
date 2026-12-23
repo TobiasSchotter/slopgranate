@@ -1,41 +1,7 @@
 import * as THREE from "three";
 
-// Procedural diamond-knurl normal map with mipmap-friendly softness
-function makeKnurlNormalMap() {
-  const size = 512;
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const ctx = c.getContext("2d");
-  const img = ctx.createImageData(size, size);
-
-  const freq = 14;
-  for (let y = 0; y < size; y++) {
-    const v = (y / size) * Math.PI * 2 * freq;
-    for (let x = 0; x < size; x++) {
-      const u = (x / size) * Math.PI * 2 * freq;
-      const i = (y * size + x) * 4;
-      const dx = Math.cos(u + v) + Math.cos(u - v);
-      const dy = Math.cos(u + v) - Math.cos(u - v);
-      const nx = Math.max(-1, Math.min(1, dx * 0.36));
-      const ny = Math.max(-1, Math.min(1, dy * 0.36));
-      const nz = Math.sqrt(Math.max(0.08, 1 - nx * nx - ny * ny));
-      img.data[i] = Math.round((nx * 0.5 + 0.5) * 255);
-      img.data[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      img.data[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-      img.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 1);
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  return tex;
-}
-
-// Smooth isotropic brushed/aged metal micro-roughness texture for brass collar & forged ring
-function makeMicroGrainMaps() {
+// Smooth brushed satin-metal radial micro-grain (ZERO high-frequency specular moire/flickering on rotation!)
+function makeBrushedMetalMaps() {
   const size = 256;
   const roughC = document.createElement("canvas");
   const norC = document.createElement("canvas");
@@ -45,47 +11,37 @@ function makeMicroGrainMaps() {
   const rImg = rCtx.createImageData(size, size);
   const nImg = nCtx.createImageData(size, size);
 
-  function h2(x, y, p) {
-    const xi = ((x % p) + p) % p;
-    const yi = ((y % p) + p) % p;
-    const s = Math.sin(xi * 127.1 + yi * 311.7) * 43758.5453123;
+  function h1(i, p) {
+    const xi = ((i % p) + p) % p;
+    const s = Math.sin(xi * 127.1 + 311.7) * 43758.5453123;
     return s - Math.floor(s);
   }
-  function n2(u, v, p) {
-    const fx = u * p, fy = v * p;
-    const ix = Math.floor(fx), iy = Math.floor(fy);
-    const tx = fx - ix, ty = fy - iy;
-    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-    const a = h2(ix, iy, p), b = h2(ix + 1, iy, p);
-    const c = h2(ix, iy + 1, p), d = h2(ix + 1, iy + 1, p);
-    return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+  function n1(v, p) {
+    const fy = v * p;
+    const iy = Math.floor(fy);
+    const ty = fy - iy;
+    const sy = ty * ty * (3 - 2 * ty);
+    return h1(iy, p) + (h1(iy + 1, p) - h1(iy, p)) * sy;
   }
 
-  const hBuf = new Float32Array(size * size);
+  // Gentle lathe-turned horizontal brushed satin grain (low-frequency, mipmap-stable, zero shimmer!)
   for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / size, v = y / size;
-      hBuf[y * size + x] = n2(u, v, 12) * 0.5 + n2(u, v, 36) * 0.35 + n2(u, v, 84) * 0.15;
-    }
-  }
+    const v = y / size;
+    const streak = n1(v, 18) * 0.55 + n1(v + 0.37, 42) * 0.45;
+    const rVal = Math.round((0.40 + (1.0 - streak) * 0.24) * 255);
+    const dy = (n1((y + 1) / size, 24) - n1((y - 1 + size) / size, 24)) * 0.45;
+    const ny = Math.max(-0.35, Math.min(0.35, dy));
+    const nz = Math.sqrt(Math.max(0.1, 1.0 - ny * ny));
+    const nyB = Math.round((ny * 0.5 + 0.5) * 255);
+    const nzB = Math.round((nz * 0.5 + 0.5) * 255);
 
-  for (let y = 0; y < size; y++) {
-    const ym = (y - 1 + size) % size, yp = (y + 1) % size;
     for (let x = 0; x < size; x++) {
-      const xm = (x - 1 + size) % size, xp = (x + 1) % size;
-      const idx = y * size + x, i4 = idx * 4;
-      const h = hBuf[idx];
-      const rVal = Math.round((0.36 + (1.0 - h) * 0.42) * 255);
+      const i4 = (y * size + x) * 4;
       rImg.data[i4] = rImg.data[i4 + 1] = rImg.data[i4 + 2] = rVal;
       rImg.data[i4 + 3] = 255;
-
-      let nx = (hBuf[y * size + xm] - hBuf[y * size + xp]) * 1.8;
-      let ny = (hBuf[ym * size + x] - hBuf[yp * size + x]) * 1.8;
-      let nz = 1.0;
-      const inv = 1.0 / Math.hypot(nx, ny, nz);
-      nImg.data[i4] = Math.round((nx * inv * 0.5 + 0.5) * 255);
-      nImg.data[i4 + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
-      nImg.data[i4 + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+      nImg.data[i4] = 128;
+      nImg.data[i4 + 1] = nyB;
+      nImg.data[i4 + 2] = nzB;
       nImg.data[i4 + 3] = 255;
     }
   }
@@ -95,7 +51,9 @@ function makeMicroGrainMaps() {
   const norTex = new THREE.CanvasTexture(norC);
   for (const t of [roughTex, norTex]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(3, 2);
+    t.repeat.set(2, 2);
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
   }
   return { roughTex, norTex };
 }
@@ -195,41 +153,40 @@ function buildBraidedFuseGeometry(curve, segments = 128, radialSegs = 8) {
   return geo;
 }
 
-export function createBombAssembly(textures) {
+export function createBombAssembly(textures, noise3D) {
   const group = new THREE.Group();
   // Bomb radius = 1.36; rests solidly on floor y = -1.68 -> center at y = -0.32
   const baseCenterY = -0.32;
   group.position.set(0, baseCenterY, 0);
 
-  const { roughTex: grainRough, norTex: grainNor } = makeMicroGrainMaps();
+  const { roughTex: grainRough, norTex: grainNor } = makeBrushedMetalMaps();
 
-  // --- 1. Analytic Per-Pixel Smooth 3D Sand-Cast Iron Shell (ZERO 2x2 dFdx pixelation, ZERO UV stretching!) ---
-  const shellGeo = new THREE.SphereGeometry(1.36, 128, 96);
+  // --- 1. Clean Seamless Precision-Forged Iron Shell (ZERO middle seam line, hardware 3D texture grain!) ---
+  const shellGeo = new THREE.SphereGeometry(1.36, 96, 72);
   const sPos = shellGeo.attributes.position;
   for (let i = 0; i < sPos.count; i++) {
     const x = sPos.getX(i);
     const y = sPos.getY(i);
     const z = sPos.getZ(i);
-    const ang = Math.atan2(z, x);
+    // Subtle organic forged form micro-deviation ONLY (no straight horizontal equatorial ridge!)
     const macro =
-      Math.sin(x * 3.1 + y * 2.7) * Math.cos(z * 2.9) * 0.0042 +
-      Math.sin(x * 7.3 - z * 6.4) * Math.cos(y * 8.1) * 0.0018;
-    const eqBand = Math.exp(-Math.pow(y / 0.014, 2));
-    const eqIrreg = 0.0038 + 0.0016 * Math.sin(ang * 11.0 + 0.5) + 0.0012 * Math.cos(ang * 23.0 - 0.8);
-    const scale = 1.0 + macro + eqBand * eqIrreg;
+      Math.sin(x * 3.1 + y * 2.7) * Math.cos(z * 2.9) * 0.0024 +
+      Math.sin(x * 7.3 - z * 6.4) * Math.cos(y * 8.1) * 0.0012;
+    const scale = 1.0 + macro;
     sPos.setXYZ(i, x * scale, y * scale, z * scale);
   }
   shellGeo.computeVertexNormals();
 
   const ironMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(0x20232b),
-    roughness: 0.78,
+    roughness: 0.56,
     metalness: 0.84,
     clearcoat: 0.0,
   });
 
-  // Per-pixel analytic 3D tetrahedron gradient bump + rich oiled charcoal cast-iron albedo + crease AO!
+  // Ultra-fast hardware Data3DTexture forged iron micro-grain (ZERO middle seam line, silky 60+ FPS!)
   ironMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNoise3D = { value: noise3D };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vLocalPos;\nvarying mat3 vObjToView;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvLocalPos = position;\nvObjToView = normalMatrix;");
@@ -238,82 +195,54 @@ export function createBombAssembly(textures) {
       .replace(
         "#include <common>",
         `#include <common>
+        precision highp sampler3D;
+        uniform sampler3D uNoise3D;
         varying vec3 vLocalPos;
         varying mat3 vObjToView;
 
-        float hash31(vec3 p) {
-          p = fract(p * 0.1031);
-          p += dot(p, p.yzx + 33.33);
-          return fract((p.x + p.y) * p.z);
-        }
-
-        // Quintic C2-continuous 3D value noise -> 100% silky smooth normals even at macro close-up!
-        float vnoise3(vec3 x) {
-          vec3 i = floor(x);
-          vec3 f = fract(x);
-          f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-          return mix(
-            mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), f.x),
-                mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
-            mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
-                mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
-            f.z
-          );
-        }
-
-        // Sleek, fine, uniform precision-forged cast-iron micro-grain (clean satin ordnance finish — NOT 200-year ditch corrosion!)
         float castIronHeight(vec3 p) {
-          float n1 = vnoise3(p * 14.0) * 0.35;
-          float n2 = vnoise3(p * 36.0 + vec3(4.1, -2.3, 1.7)) * 0.35;
-          float n3 = vnoise3(p * 82.0 + vec3(-3.2, 5.4, -1.9)) * 0.22;
-          float n4 = vnoise3(p * 155.0) * 0.08;
-          return n1 + n2 + n3 + n4;
+          vec4 nLo = texture(uNoise3D, p * 0.95);
+          vec4 nHi = texture(uNoise3D, p * 3.4 + vec3(0.31, -0.17, 0.23));
+          return nLo.r * 0.55 + nHi.b * 0.45;
         }`
       )
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
         float ironH = castIronHeight(vLocalPos);
-        float pitMask = clamp(-ironH * 1.4, 0.0, 1.0);
-        float ridgeMask = smoothstep(0.45, 0.88, ironH);
 
-        // Clean, menacing precision-forged matte-satin black iron (subtle tactile grain, zero blotchy corrosion!)
+        // Clean, sleek satin-matte forged black iron (zero ditch corrosion, zero middle shadow line!)
         vec3 baseIron  = vec3(0.028, 0.031, 0.038);
-        vec3 ridgeIron = vec3(0.046, 0.050, 0.060);
-        vec3 ironCol = mix(baseIron, ridgeIron, smoothstep(0.32, 0.78, ironH));
+        vec3 ridgeIron = vec3(0.045, 0.049, 0.058);
+        vec3 ironCol = mix(baseIron, ridgeIron, smoothstep(0.30, 0.78, ironH));
 
-        // Subtle machined crease AO around collar weld, lug weld, equatorial parting line & bottom contact
         float neckAO = smoothstep(1.12, 1.38, vLocalPos.y);
         float lugDist = length(vLocalPos - vec3(-0.68, 1.08, 0.16));
         float lugAO = 1.0 - smoothstep(0.18, 0.40, lugDist);
         float bottomContact = smoothstep(-0.92, -1.35, vLocalPos.y);
-        float seamRecess = exp(-pow((abs(vLocalPos.y) - 0.020) / 0.015, 2.0));
-        float patina = 1.0 - neckAO * 0.44 - lugAO * 0.32 - bottomContact * 0.68 - seamRecess * 0.18;
+        float patina = 1.0 - neckAO * 0.44 - lugAO * 0.32 - bottomContact * 0.68;
         diffuseColor.rgb = ironCol * clamp(patina, 0.16, 1.0);`
       )
       .replace(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
-        // Clean uniform satin-matte forged iron finish (0.44 - 0.64) with fine micro-grain breakup
         float rH = castIronHeight(vLocalPos);
-        roughnessFactor = mix(0.64, 0.44, smoothstep(0.25, 0.78, rH));
-        roughnessFactor = clamp(roughnessFactor + smoothstep(1.12, 1.38, vLocalPos.y) * 0.08, 0.42, 0.78);`
+        roughnessFactor = mix(0.62, 0.44, smoothstep(0.25, 0.78, rH));
+        roughnessFactor = clamp(roughnessFactor + smoothstep(1.12, 1.38, vLocalPos.y) * 0.08, 0.42, 0.76);`
       )
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
-        // Subtle, crisp per-pixel forged micro-grain relief (clean & refined, zero deep crusty craters!)
-        const float eps = 0.0055;
-        vec2 k = vec2(1.0, -1.0);
-        vec3 objGrad = (
-          k.xyy * castIronHeight(vLocalPos + k.xyy * eps) +
-          k.yyx * castIronHeight(vLocalPos + k.yyx * eps) +
-          k.yxy * castIronHeight(vLocalPos + k.yxy * eps) +
-          k.xxx * castIronHeight(vLocalPos + k.xxx * eps)
-        ) / (4.0 * eps);
+        // Fast hardware-sampled 3D micro-grain relief (subtle, clean, zero flickering!)
+        const float eps = 0.008;
+        float hC = castIronHeight(vLocalPos);
+        float hX = castIronHeight(vLocalPos + vec3(eps, 0.0, 0.0));
+        float hY = castIronHeight(vLocalPos + vec3(0.0, eps, 0.0));
+        float hZ = castIronHeight(vLocalPos + vec3(0.0, 0.0, eps));
+        vec3 objGrad = vec3(hX - hC, hY - hC, hZ - hC) / eps;
         vec3 viewGrad = vObjToView * objGrad;
         vec3 tangGrad = viewGrad - normal * dot(viewGrad, normal);
-        normal = normalize(normal - tangGrad * 0.0095);`
+        normal = normalize(normal - tangGrad * 0.0085);`
       )
       .replace(
         "#include <lights_fragment_end>",
@@ -343,40 +272,40 @@ export function createBombAssembly(textures) {
   bossMesh.receiveShadow = true;
   group.add(bossMesh);
 
-  const knurlNormal = makeKnurlNormalMap();
+  // Smooth brushed satin-bronze collar (ZERO high-frequency specular flickering/shimmer while rotating!)
   const bronzeMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x88673a),
+    color: new THREE.Color(0x916e3d),
     roughnessMap: grainRough,
-    roughness: 0.44,
-    metalness: 0.88,
+    roughness: 0.48,
+    metalness: 0.86,
     normalMap: grainNor,
-    normalScale: new THREE.Vector2(0.24, 0.24),
+    normalScale: new THREE.Vector2(0.18, 0.18),
   });
-  const knurledBronzeMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x7c5d33),
+  const satinBandMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0x806034),
     roughnessMap: grainRough,
-    roughness: 0.42,
-    metalness: 0.88,
-    normalMap: knurlNormal,
-    normalScale: new THREE.Vector2(1.05, 1.05),
+    roughness: 0.54,
+    metalness: 0.84,
+    normalMap: grainNor,
+    normalScale: new THREE.Vector2(0.32, 0.32),
   });
 
-  // Machined V-groove screw threads
-  const threadPts = [new THREE.Vector2(0.39, 1.39)];
-  for (let i = 0; i < 5; i++) {
-    const y0 = 1.39 + i * 0.016;
-    threadPts.push(new THREE.Vector2(0.432, y0 + 0.007));
-    threadPts.push(new THREE.Vector2(0.404, y0 + 0.015));
+  // Subtle machined collar base rings (wider pitch -> zero sub-pixel shimmering!)
+  const threadPts = [new THREE.Vector2(0.40, 1.39)];
+  for (let i = 0; i < 3; i++) {
+    const y0 = 1.39 + i * 0.027;
+    threadPts.push(new THREE.Vector2(0.428, y0 + 0.012));
+    threadPts.push(new THREE.Vector2(0.410, y0 + 0.025));
   }
-  threadPts.push(new THREE.Vector2(0.404, 1.475));
+  threadPts.push(new THREE.Vector2(0.410, 1.475));
   const threadMesh = new THREE.Mesh(new THREE.LatheGeometry(threadPts, 72), bronzeMat);
   threadMesh.castShadow = true;
   group.add(threadMesh);
 
-  // Knurled cylindrical grip band
+  // Clean brushed satin-bronze grip collar with crisp beveled chamfers (no noisy aliasing knurl!)
   const knurlMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.445, 0.445, 0.095, 72, 1, true),
-    knurledBronzeMat
+    satinBandMat
   );
   knurlMesh.position.y = 1.522;
   knurlMesh.castShadow = true;

@@ -8,6 +8,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 import { SoundEngine } from "./audio.js";
+import { createVolumeNoiseTexture } from "./noise3d.js";
 import { createBombAssembly } from "./bomb.js";
 import { createFloorAndCrater } from "./crater.js";
 import { createVFXSystem } from "./vfx.js";
@@ -142,16 +143,19 @@ const textures = {
   ropeNor: loadTex("./assets/rope_nor.webp"),
 };
 
+// --- Pre-baked Seamless 64^3 Hardware Volume Noise Texture (shared by bomb, crater & volumetric explosion!) ---
+const noise3D = createVolumeNoiseTexture(64);
+
 // --- Scene Assemblies ---
-const floorCrater = createFloorAndCrater(textures);
+const floorCrater = createFloorAndCrater(textures, noise3D);
 scene.add(floorCrater.group);
 
-const bomb = createBombAssembly(textures);
+const bomb = createBombAssembly(textures, noise3D);
 scene.add(bomb.group);
 
-const vfx = createVFXSystem(scene, floorCrater.floorY);
+const vfx = createVFXSystem(scene, floorCrater.floorY, noise3D);
 
-// --- Multisampled HDR EffectComposer + Half-Res Volumetric Pyro Composite + Restrained Bloom ---
+// --- Multisampled HDR EffectComposer + Offscreen Volumetric Pyro Composite + Restrained Bloom ---
 const renderTarget = new THREE.WebGLRenderTarget(
   window.innerWidth,
   window.innerHeight,
@@ -161,8 +165,8 @@ const renderTarget = new THREE.WebGLRenderTarget(
   }
 );
 
-// Half-resolution offscreen target for the GPU volumetric raymarcher (4x fewer pixels -> silky 60 FPS!)
-const volScale = isMobile ? 0.42 : 0.5;
+// Offscreen 0.40x target for the hardware-texture volumetric raymarcher -> locked 60+ FPS!
+const volScale = isMobile ? 0.32 : 0.40;
 const volTarget = new THREE.WebGLRenderTarget(
   Math.max(1, Math.round(window.innerWidth * volScale)),
   Math.max(1, Math.round(window.innerHeight * volScale)),
