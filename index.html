@@ -112,7 +112,70 @@
     }
     .controls {
       pointer-events: auto;
-      display: flex; align-items: center; gap: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
+    }
+    .cta-sub {
+      appearance: none;
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(8, 10, 14, 0.52);
+      backdrop-filter: blur(12px);
+      color: rgba(236, 238, 242, 0.78);
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 0.66rem;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, opacity 0.28s ease;
+    }
+    .cta-sub:hover {
+      border-color: rgba(232, 118, 48, 0.55);
+      color: #eceef2;
+    }
+    .cta-sub.active {
+      border-color: rgba(110, 231, 183, 0.65);
+      background: rgba(12, 28, 24, 0.72);
+      color: #6ee7b7;
+    }
+    .cta-sub.hidden-cta {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .game-stats {
+      display: none;
+      align-items: center;
+      gap: 14px;
+    }
+    .game-stats.visible { display: flex; }
+
+    /* Floating 3D-projected score & combo callouts */
+    #callouts {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      overflow: hidden;
+    }
+    .callout {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+      white-space: nowrap;
+      animation: calloutRise 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes calloutRise {
+      0%   { opacity: 0; transform: translate(-50%, -35%) scale(0.85); }
+      16%  { opacity: 1; transform: translate(-50%, -55%) scale(1.04); }
+      100% { opacity: 0; transform: translate(-50%, -145%) scale(0.96); }
     }
     .cta {
       appearance: none;
@@ -250,15 +313,31 @@
 <body>
   <div id="canvas-container"></div>
   <div id="flash"></div>
+  <div id="callouts"></div>
 
   <div class="hud">
     <header class="topbar">
       <div class="brand">
         <div class="title">SLOPGRANATE</div>
-        <div class="subtitle" id="status">DRAG TO ORBIT · CLICK TO ARM</div>
+        <div class="subtitle" id="status">PULL BACK ON BOMB TO THROW · CLICK TO ARM</div>
       </div>
 
       <div class="telemetry">
+        <div class="game-stats" id="gameStats">
+          <div class="stat">
+            <span>WAVE</span>
+            <span class="stat-val" id="waveVal">01</span>
+          </div>
+          <div class="stat">
+            <span>SCORE</span>
+            <span class="stat-val" id="scoreVal">0000</span>
+          </div>
+          <div class="stat">
+            <span>BEST</span>
+            <span class="stat-val" id="bestVal">0000</span>
+          </div>
+          <span class="v-rule" aria-hidden="true"></span>
+        </div>
         <div class="stat">
           <span>DETONATIONS</span>
           <span class="stat-val" id="detCounter">000</span>
@@ -287,6 +366,12 @@
           <span class="cta-dot" aria-hidden="true"></span>
           <span id="actionLabel">LIGHT FUSE</span>
         </button>
+        <button class="cta-sub" id="rangeBtn" type="button" title="Spawn 3D targets to blow up (G)">
+          <span id="rangeLabel">PLAY TARGETS</span>
+        </button>
+        <button class="cta-sub" id="gravBtn" type="button" title="Switch between Earth and Moon gravity (M)">
+          <span id="gravLabel">GRAVITY: EARTH</span>
+        </button>
       </div>
 
       <nav class="dock" aria-label="Projects">
@@ -301,13 +386,17 @@
           </div>
           <div class="dock-sub">AI, markets, crypto &amp; Hetzner</div>
         </a>
-        <div class="dock-item soon" aria-disabled="true">
+        <a class="dock-item live" href="https://notableau.slopgranate.de">
           <div class="dock-head">
-            <span class="dock-left"><span class="dock-idx">02</span><span class="dock-name">notableau</span></span>
-            <span class="dock-status">LAB</span>
+            <span class="dock-left">
+              <span class="dock-idx">02</span>
+              <span class="dock-name">notableau</span>
+              <span class="dock-arrow">↗</span>
+            </span>
+            <span class="dock-status"><span class="live-dot"></span>LIVE</span>
           </div>
           <div class="dock-sub">DuckDB chat-to-SQL-to-chart analytics</div>
-        </div>
+        </a>
         <div class="dock-item soon" aria-disabled="true">
           <div class="dock-head">
             <span class="dock-left"><span class="dock-idx">03</span><span class="dock-name">Cartographer</span></span>
@@ -334,6 +423,6 @@
       }
     }
   </script>
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/main.js?v=5"></script>
 </body>
 </html>

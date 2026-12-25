@@ -19,6 +19,7 @@ function createVolumetricExplosionMaterial(floorY, noise3D) {
     uniforms: {
       uExpTime: { value: 0.0 },
       uTime: { value: 0.0 },
+      uOrigin: { value: new THREE.Vector3(0, 0, 0) },
       uBoxMin: { value: new THREE.Vector3(-3.6, floorY - 0.55, -3.6) },
       uBoxMax: { value: new THREE.Vector3(3.6, floorY + 5.1, 3.6) },
       uFloorY: { value: floorY },
@@ -37,6 +38,7 @@ function createVolumetricExplosionMaterial(floorY, noise3D) {
       precision highp sampler3D;
       uniform float uExpTime;
       uniform float uTime;
+      uniform vec3 uOrigin;
       uniform vec3 uBoxMin;
       uniform vec3 uBoxMax;
       uniform float uFloorY;
@@ -207,7 +209,7 @@ function createVolumetricExplosionMaterial(floorY, noise3D) {
       void main() {
         if (uExpTime <= 0.0 || uExpTime >= 2.65) discard;
 
-        vec3 ro = cameraPosition;
+        vec3 ro = cameraPosition - uOrigin;
         vec3 rd = normalize(vWorldPos - cameraPosition);
 
         vec2 hit = intersectBox(ro, rd, uBoxMin, uBoxMax);
@@ -552,12 +554,24 @@ export function createVFXSystem(scene, floorY = -1.68, noise3D) {
     coreFlash.scale.set(2.0, 2.0, 1);
     coreFlash.material.opacity = 0.82;
 
-    baseSurge.visible = true;
+    const ox = origin.x;
+    const oy = Math.max(0, origin.y - (floorY + 1.36));
+    const oz = origin.z;
+    baseSurge.visible = oy < 1.2;
+    baseSurge.position.set(ox, floorY + 0.04, oz);
     baseSurge.scale.set(1.8, 1.8, 1);
-    baseSurgeMat.uniforms.uOpacity.value = 0.58;
+    baseSurgeMat.uniforms.uOpacity.value = oy < 1.2 ? 0.58 : 0.0;
 
+    volMat.uniforms.uOrigin.value.set(ox, oy, oz);
+    volBox.position.set(ox, floorY - 0.55 + oy + volH * 0.5, oz);
     volBox.visible = true;
     volMat.uniforms.uExpTime.value = 0.001;
+  }
+
+  function emitSparksAt(origin, count = 24, speedMin = 1.4, speedMax = 6.2) {
+    for (let i = 0; i < count; i++) {
+      emitSpark(origin, speedMin, speedMax, 0.22, 0.72, 0.65);
+    }
   }
 
   function reset() {
@@ -704,6 +718,7 @@ export function createVFXSystem(scene, floorY = -1.68, noise3D) {
     isVolumetricActive: () => volBox.visible,
     emitIgnitionBurst,
     emitFuseEffects,
+    emitSparksAt,
     triggerBlast,
     update,
     reset,
